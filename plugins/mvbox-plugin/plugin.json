@@ -1,0 +1,89 @@
+{
+  "id": "mvbox-plugin",
+  "name": "MvBox点歌台",
+  "description": "MvBox点歌台（space.mvbox.cn）的可播放曲库：1654 首原创/伴奏，按 73 位歌手分组，支持搜索与 CDN 直链播放。",
+  "version": "1.4.1",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "www.mvbox.cn",
+      "sso.mvbox.cn",
+      "space.mvbox.cn",
+      "chuangshicdn.data.mvbox.cn",
+      "images.51vv.com"
+    ]
+  },
+  "requestHeaders": [
+    {
+      "hosts": [
+        "chuangshicdn.data.mvbox.cn"
+      ],
+      "kinds": [
+        "audio"
+      ],
+      "headers": {
+        "referer": "https://space.mvbox.cn/"
+      }
+    },
+    {
+      "hosts": [
+        "images.51vv.com"
+      ],
+      "kinds": [
+        "image"
+      ],
+      "headers": {
+        "referer": "https://www.51vv.com/"
+      }
+    }
+  ],
+  "navigation": [
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "Playable library",
+      "page": "library",
+      "icon": "playlist"
+    },
+    {
+      "title": "Artists",
+      "page": "artists",
+      "icon": "artist"
+    },
+    {
+      "title": "Originals",
+      "page": "library:yc",
+      "icon": "note"
+    },
+    {
+      "title": "Accompaniments",
+      "page": "library:bz",
+      "icon": "album"
+    },
+    {
+      "builtin": "liked",
+      "title": "Liked"
+    }
+  ],
+  "settings": [
+    {
+      "key": "cookie",
+      "label": "MvBox Cookie",
+      "help": "Paste the Cookie header from a signed-in www.mvbox.cn session. Saving it validates the cookie; an invalid or expired cookie shows a sign-in error."
+    },
+    {
+      "key": "username",
+      "label": "MvBox account",
+      "help": "Optional. Use it with the password to sign in through the official www.mvbox.cn login; leave empty to use the SSO page."
+    },
+    {
+      "key": "password",
+      "label": "MvBox password",
+      "type": "password",
+      "help": "Optional. Stored in the plugin settings as plain text; used only for www.mvbox.cn / LoginServlet."
+    }
+  ]
+}
