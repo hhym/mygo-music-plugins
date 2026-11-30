@@ -392,21 +392,21 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ## 聚合包（`allinone/`）
 
-把 1.0.5 构建时的 56 个单站插件合成一个插件（本次新增的 kk92、MvBox 尚未进聚合包），形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
+把全部 58 个单站插件合成一个插件（1.0.6 起包含 MvBox 点歌台与 92KK），形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
 
-- 目录：`allinone/`（`index.js` 约 1.3MB，56 个源各包一层 IIFE）
+- 目录：`allinone/`（`index.js` 约 1.5MB，58 个源各包一层 IIFE）
 - 插件 id：`allinone-music`，显示名「MyGo 聚合音源」，`playback: stream`
-- 侧栏五项：首页 / 音乐（28 源）/ DJ 音乐（4 源）/ 听书（21 源）/ 评书（3 源）/ 我喜欢
+- 侧栏五项：首页 / 音乐（29 源）/ DJ 音乐（5 源）/ 听书（21 源）/ 评书（3 源）/ 我喜欢
 - 编码：track 与页面的 id 一律 `<源 id>:<源内 id>`，聚合层拆前缀分发；每个源的 `host.storage`、`host.setting` 自动加 `__<源 id>.` 前缀，收藏与历史互不串味
 - 收藏 / 最近播放在聚合层统一存一份（`lib.liked` / `lib.recent` / `lib.tracks`），跨源可见
-- `permissions.network` 合并了 190+ 个域名（含分发图标用的 `cdn.jsdelivr.net`），`permissions.process` 合并了 ffmpeg 相关二进制，`settings` 共 25 项且 key 带源前缀（如 `85ting.transcode`）
+- `permissions.network` 合并了 200 个域名（含分发图标用的 `cdn.jsdelivr.net`），`permissions.process` 合并了 ffmpeg 相关二进制，`settings` 共 28 项且 key 带源前缀（如 `85ting.transcode`）
 - 源没返回 `size` 时，聚合层补一次 `range: bytes=0-1` 探测，进度条照样有总时长（HLS 跳过）
 - 源列表、分类入口统一挂葫芦图标（`assets/hulu-music-v3.png` 192×192，经 jsdelivr 分发）；源的 track / link / album / artist / playlist 没带 `imageUrl` 时，聚合层在 `wrapTrack`、`wrapLink` 里兜同一张图，曲目行也不再是空白音符；插件页卡片的 `icon.png` 用同一张
 
 源有增删改后重新生成：
 
 ```bash
-node tools/build-allinone.mjs --icon assets/hulu-music-v3.png   # 输出到 allinone/，icon.png 一起带上
+node tools/build-allinone.mjs --version 1.0.6 --icon assets/hulu-music-v3.png   # 输出到 allinone/，icon.png 一起带上
 node --check allinone/index.js
 node scripts/probe-one.mjs allinone
 ```
@@ -416,8 +416,8 @@ node scripts/probe-one.mjs allinone
 打包发版：
 
 ```bash
-cd allinone && zip -q -r ../dist/allinone-music-1.0.5.zip plugin.json index.js README.md icon.png locales && cd ..
-gh release create allinone-music-v1.0.5 -R hhym/mygo-music-plugins dist/allinone-music-1.0.5.zip --title "聚合音源 1.0.5：加入清风DJ与水晶DJ" --notes ...
+cd allinone && zip -q -r ../dist/allinone-music-1.0.6.zip plugin.json index.js README.md icon.png locales && cd ..
+gh release create allinone-music-v1.0.6 -R hhym/mygo-music-plugins dist/allinone-music-1.0.6.zip --title "聚合音源 1.0.6：加入 MvBox 点歌台与 92KK" --notes ...
 ```
 
 ### 清风DJ音乐网（vvdj-music）

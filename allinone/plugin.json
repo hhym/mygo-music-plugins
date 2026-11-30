@@ -1,12 +1,12 @@
 {
   "id": "allinone-music",
   "name": "MyGo 聚合音源",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "icon": "icon.png",
   "playback": "stream",
-  "description": "把 56 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
+  "description": "把 58 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
   "permissions": {
     "network": [
       "*.126.net",
@@ -17,6 +17,7 @@
       "*.59ting.com",
       "*.7082.cn",
       "*.85ting.com",
+      "*.92kk.com",
       "*.aliyuncs.com",
       "*.bcebos.com",
       "*.bilivideo.com",
@@ -69,6 +70,7 @@
       "60.168.76.225",
       "7082.cn",
       "85ting.com",
+      "92kk.com",
       "aimg.tangdou.com",
       "antiserver.kuwo.cn",
       "aod.cos.tx.xmcdn.com",
@@ -88,6 +90,7 @@
       "car-ty.kuwo.cn",
       "cdn.jsdelivr.net",
       "cdn.m3u8.liyuncss.guoguo.org.cn",
+      "chuangshicdn.data.mvbox.cn",
       "cloud.guoguo.org.cn",
       "cn.tingfm.com",
       "dgcol.com",
@@ -104,6 +107,7 @@
       "htqyy.com",
       "i.ting55.com",
       "i275.com",
+      "images.51vv.com",
       "imagev2.xmcdn.com",
       "imelody.top",
       "img.21lizhi.com",
@@ -148,6 +152,9 @@
       "sanjiuwang.com",
       "search.qtfm.cn",
       "sp.9sky.com",
+      "space.mvbox.cn",
+      "sso.mvbox.cn",
+      "st.92kk.com",
       "static.40dj.com",
       "static.tangdou.com",
       "ting05.com",
@@ -166,6 +173,7 @@
       "www.5nd.com",
       "www.7082.cn",
       "www.85ting.com",
+      "www.92kk.com",
       "www.9sky.com",
       "www.buguyy.top",
       "www.carsmp3.com",
@@ -179,6 +187,7 @@
       "www.inmp3.com",
       "www.milimusic.cn",
       "www.missevan.com",
+      "www.mvbox.cn",
       "www.mvmp3.com",
       "www.novelfm.com",
       "www.pingshu5.net",
@@ -340,6 +349,24 @@
       "label": "无忧音乐网 · ffmpeg 路径",
       "help": "留空自动查找。",
       "type": "text"
+    },
+    {
+      "key": "mvbox-plugin.cookie",
+      "label": "MvBox点歌台 · MvBox Cookie",
+      "help": "Paste the Cookie header from a signed-in www.mvbox.cn session. Saving it validates the cookie; an invalid or expired cookie shows a sign-in error.",
+      "type": "text"
+    },
+    {
+      "key": "mvbox-plugin.username",
+      "label": "MvBox点歌台 · MvBox account",
+      "help": "Optional. Use it with the password to sign in through the official www.mvbox.cn login; leave empty to use the SSO page.",
+      "type": "text"
+    },
+    {
+      "key": "mvbox-plugin.password",
+      "label": "MvBox点歌台 · MvBox password",
+      "help": "Optional. Stored in the plugin settings as plain text; used only for www.mvbox.cn / LoginServlet.",
+      "type": "password"
     },
     {
       "key": "missevan-music.qtFallback",
