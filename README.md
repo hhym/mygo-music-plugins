@@ -2,11 +2,11 @@
 
 给 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）写的第三方音源插件，按 mygo 的插件规则写：纯 ESM、`plugin.json` 声明、`playback: "stream"`、只用 `fetch` 取数据。
 
-一共 57 个，每个站点一个目录。57 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
+一共 58 个，每个站点一个目录。58 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
 
-## 插件列表（57 个）
+## 插件列表（58 个）
 
-按类型分四组：音乐 29 个、DJ音乐 4 个、听书 21 个、评书 3 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
+按类型分四组：音乐 29 个、DJ音乐 5 个、听书 21 个、评书 3 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
 
 ### 音乐（29 个）
 
@@ -42,7 +42,7 @@
 | 28 | [24bit无损音乐](plugins/24bit/) | [www.24bit.net](https://www.24bit.net/) | `24bit` | 1.0.3 | 能，首页榜单实时解析并补全歌曲/歌手封面；榜单页可直接播放解析出的单曲，搜索同时列 16bit 44.1kHz 与 24bit 192kHz，单曲页取 FLAC 直链；24bit 96kHz 接口不稳定，未作主链路 |
 | 29 | [MvBox点歌台](plugins/mvbox-plugin/) | [space.mvbox.cn](https://space.mvbox.cn/) | `mvbox-plugin` | 1.4.1 | 能，内置 1654 首已验证 CDN 直链；73 位歌手分原创 1148 / 伴奏 506，支持搜索、Cookie 与账号密码登录 |
 
-### DJ音乐（4 个）
+### DJ音乐（5 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
@@ -50,6 +50,7 @@
 | 2 | [36DJ舞曲](plugins/36dj-music/) | [www.36dj.com](https://www.36dj.com/) | `36dj-music` | 1.0.0 | 能，m4a 直链带 vsid 令牌，可拖进度 |
 | 3 | [清风DJ音乐网](plugins/vvdj-music/) | [www.vvdj.com](https://www.vvdj.com/) | `vvdj-music` | 1.0.0 | 能，播放页 m4a 签名直链，Range 206；串烧/慢歌/华语/外语、榜单、歌单、制作人、搜索 |
 | 4 | [水晶DJ网](plugins/40dj-music/) | [www.40dj.com](https://www.40dj.com/) | `40dj-music` | 1.0.0 | 曲目页取 `"url"` 播放地址；云主机出口 503，国内网络可访问，分类走站内搜索 |
+| 5 | [嗨瑶音乐 92KK](plugins/kk92/) | [www.92kk.com](https://www.92kk.com/) | `kk92` | 1.0.1 | 能，播放页 `danceFilePath` 解码为 `st.92kk.com` 直链，实测 200 / Range；云主机出口解析 0.0.0.0，国内网络正常；付费曲目只给 64K 试听，320K 需登录 + 金币，访客搜索固定 0 条 |
 
 ### 听书（21 个）
 
@@ -324,12 +325,12 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ### locales 现状
 
-57 个插件都有 `locales/zh-CN.json`（中文说法锁定，不受宿主语言影响）。其中 16 个带 `en.json`：
+58 个插件都有 `locales/zh-CN.json`（中文说法锁定，不受宿主语言影响）。其中 16 个带 `en.json`：
 
 - 6 个是真英文翻译：5nd音乐、布谷音乐、一起听歌吧、九天音乐、听听网、广场舞地盘；
 - 8 个是恒等映射（原文 → 原文）：36DJ舞曲、世纪音乐、汽车音乐网、DJ024电音、凤梨音乐、猫耳FM、听书网、优折美音乐——只做占位，挡住宿主自动机翻把术语翻乱，要真英文请逐条替换 `en.json` 的值。
 
-剩下 41 个没有 `en.json`，英文界面显示中文原文，这是明确取舍，不是漏做。
+剩下 42 个没有 `en.json`，英文界面显示中文原文，这是明确取舍，不是漏做。
 
 ### 定时探测
 
@@ -391,7 +392,7 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ## 聚合包（`allinone/`）
 
-把上面 56 个单站插件合成一个插件，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
+把 1.0.5 构建时的 56 个单站插件合成一个插件（本次新增的 kk92、MvBox 尚未进聚合包），形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
 
 - 目录：`allinone/`（`index.js` 约 1.3MB，56 个源各包一层 IIFE）
 - 插件 id：`allinone-music`，显示名「MyGo 聚合音源」，`playback: stream`
@@ -426,3 +427,7 @@ gh release create allinone-music-v1.0.5 -R hhym/mygo-music-plugins dist/allinone
 ### 水晶DJ网（40dj-music）
 
 站点：https://www.40dj.com，CSCMS 4.0。`/sitemap.xml` 实际是 RSS 2.0，给最近 100 首的标题和 `/music/info-<id>`；搜索 `/music/search?key=<kw>&page=<n>`，20 条一页；曲目页 `/music/info-<id>` 元数据齐全（编号、类型、格式、音质、大小、发布时间），播放地址在播放器配置的 `"url"` 字段，旧模板回退 `<audio src>`；`/music/radio-<id>` 是 DJ 歌单。分类页由 CMS 动态生成，插件不写死路径，分类入口走站内搜索。下载页 `/music/down/load/<id>.html` 需登录，不绕过。开发云主机出口回 503，插件按真实错误提示，国内网络可访问。
+
+### 嗨瑶音乐 92KK（kk92）
+
+站点：https://www.92kk.com。首页“最新推荐”抓 `/play/<id>.html`，栏目入口是 `/dance/lists-id-<ID>-<page>.html` 与 `/taoqu/lists-id-<ID>-<page>.html`；栏目页 20 条一页，右侧另有排行榜侧栏，插件只取 `list-main` 主列表，不混入侧栏。播放页 `var danceFilePath = "<混淆串>"`，按站点 `strencode()` 做 Base64 → 异或 `1121` → Base64 还原，拼到 `https://st.92kk.com`；实测目标页 `172612nj` 返回 `audio/mpeg`、2.8MB、Range 206。站点把在线试听压成 64 Kbps（含广告语音），同页标注的 320 Kbps 原文件在 `/down/<ID>.html`，需登录会员并消耗金币，插件不解析、不绕过。访客搜索 `/search.html?key=` 固定 0 条，栏目浏览和播放不受影响。2026-11-30 本机实测首页 30 首、栏目 20 首/页、目标页可播；同一天云主机出口把 `www.92kk.com` 解析到 `0.0.0.0`，属出口 DNS 差异，不是插件故障。
