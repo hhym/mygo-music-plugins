@@ -1,0 +1,30 @@
+{
+  "id": "tsba",
+  "name": "听书吧",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "www.xaliheng.com",
+      "xaliheng.com",
+      "imagev2.xmcdn.com",
+      "*.xmcdn.com"
+    ]
+  },
+  "requestHeaders": [
+    {
+      "hosts": ["imagev2.xmcdn.com", "*.xmcdn.com"],
+      "kinds": ["image"],
+      "headers": {
+        "referer": "https://www.xaliheng.com/"
+      }
+    }
+  ],
+  "navigation": [
+    { "builtin": "home" },
+    { "title": "分类", "page": "categories", "icon": "playlist" },
+    { "builtin": "liked", "title": "喜欢" }
+  ]
+}
