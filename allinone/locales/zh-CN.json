@@ -246,14 +246,14 @@
   "每次刷新都不一样": "每次刷新都不一样",
   "全部标签": "全部标签",
   "大米饭的接口暂时连不上": "大米饭的接口暂时连不上",
-  "subtitle": "16bit 44.1kHz · 24bit 192kHz 母带直链",
+  "subtitle": "评书 · 相声小品 · 有声小说 · 百家讲坛",
   "charts": "本周榜单",
   "songs": "本周歌曲榜",
   "artists": "本周歌手榜",
   "about": "关于",
   "search": "搜索单曲",
   "empty": "这里暂时没有内容",
-  "loadFailed": "24bit 页面加载失败",
+  "loadFailed": "囧贼听书页面加载失败",
   "Playable library": "可播放曲库",
   "Originals": "原创",
   "Accompaniments": "伴奏",
@@ -488,5 +488,6 @@
   "By": "作者：",
   "Episode": "第 N 回",
   "This chapter can't be played": "这一回没有可播的地址",
-  "The source did not expose an audio address": "源站没有公开这一回的音频地址"
+  "The source did not expose an audio address": "源站没有公开这一回的音频地址",
+  "latest": "最新上架"
 }

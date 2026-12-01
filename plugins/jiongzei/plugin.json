@@ -1,0 +1,95 @@
+{
+  "id": "jiongzei",
+  "name": "囧贼听书",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "jiongzei.com",
+      "www.jiongzei.com",
+      "*.jiongzei.com",
+      "imagev2.xmcdn.com",
+      "aod.cos.tx.xmcdn.com",
+      "*.xmcdn.com"
+    ]
+  },
+  "requestHeaders": [
+    {
+      "hosts": [
+        "jiongzei.com",
+        "www.jiongzei.com",
+        "*.jiongzei.com"
+      ],
+      "kinds": [
+        "image"
+      ],
+      "headers": {
+        "referer": "https://jiongzei.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+      }
+    },
+    {
+      "hosts": [
+        "imagev2.xmcdn.com",
+        "*.xmcdn.com"
+      ],
+      "kinds": [
+        "image"
+      ],
+      "headers": {
+        "referer": "https://jiongzei.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+      }
+    },
+    {
+      "hosts": [
+        "aod.cos.tx.xmcdn.com",
+        "*.xmcdn.com"
+      ],
+      "kinds": [
+        "audio"
+      ],
+      "headers": {
+        "referer": "https://jiongzei.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+      }
+    }
+  ],
+  "navigation": [
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "评书",
+      "page": "list:66:1",
+      "icon": "radio"
+    },
+    {
+      "title": "相声小品",
+      "page": "list:67:1",
+      "icon": "podcast"
+    },
+    {
+      "title": "言情",
+      "page": "list:61:1",
+      "icon": "music"
+    },
+    {
+      "title": "武侠",
+      "page": "list:62:1",
+      "icon": "star"
+    },
+    {
+      "title": "悬疑",
+      "page": "list:63:1",
+      "icon": "album"
+    },
+    {
+      "title": "更多分类",
+      "page": "categories",
+      "icon": "chart"
+    }
+  ]
+}
