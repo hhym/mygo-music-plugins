@@ -1,7 +1,7 @@
 {
   "id": "lrts",
   "name": "懒人听书",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
@@ -28,10 +28,64 @@
     }
   ],
   "navigation": [
-    { "builtin": "home" },
-    { "title": "分类", "page": "cats", "icon": "playlist" },
-    { "title": "收听记录", "page": "listen", "icon": "playlist" },
-    { "title": "我的收藏", "page": "collect", "icon": "star" }
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "分类",
+      "page": "cats",
+      "icon": "playlist"
+    },
+    {
+      "title": "热播榜",
+      "page": "rank:hot",
+      "icon": "flame"
+    },
+    {
+      "title": "新书榜",
+      "page": "rank:new",
+      "icon": "rocket"
+    },
+    {
+      "title": "热搜榜",
+      "page": "rank:search",
+      "icon": "search"
+    },
+    {
+      "title": "好评榜",
+      "page": "rank:good",
+      "icon": "star"
+    },
+    {
+      "title": "收藏榜",
+      "page": "rank:collect",
+      "icon": "bookmark"
+    },
+    {
+      "title": "完结榜",
+      "page": "rank:finish",
+      "icon": "check"
+    },
+    {
+      "title": "免费榜",
+      "page": "rank:free",
+      "icon": "gift"
+    },
+    {
+      "title": "会员榜",
+      "page": "rank:vip",
+      "icon": "crown"
+    },
+    {
+      "title": "收听记录",
+      "page": "listen",
+      "icon": "playlist"
+    },
+    {
+      "title": "我的收藏",
+      "page": "collect",
+      "icon": "star"
+    }
   ],
   "requestHeaders": [
     {
@@ -43,7 +97,9 @@
         "*.lrts.com",
         "*.mting.info"
       ],
-      "kinds": ["image"],
+      "kinds": [
+        "image"
+      ],
       "headers": {
         "referer": "https://www.lanrentingshu.com/"
       }

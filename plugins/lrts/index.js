@@ -232,6 +232,17 @@ const CATEGORIES = [
   ["9049", "历史"],
 ];
 
+const RANKS = [
+  { key: "hot", name: "热播榜", rankId: 75, desc: "根据每日完播量综合排序" },
+  { key: "new", name: "新书榜", rankId: 738, desc: "根据新书完播量综合排序" },
+  { key: "search", name: "热搜榜", rankId: 77, desc: "根据近期搜索次数综合排序" },
+  { key: "good", name: "好评榜", rankId: 76, desc: "根据近期评论率综合排序" },
+  { key: "collect", name: "收藏榜", rankId: 14479, desc: "根据收藏数与收藏涨幅综合排序" },
+  { key: "finish", name: "完结榜", rankId: 739, desc: "根据完结内容完播综合排序" },
+  { key: "free", name: "免费榜", rankId: 14481, desc: "根据免费用户完播综合排序" },
+  { key: "vip", name: "会员榜", rankId: 740, desc: "根据会员用户完播综合排序" },
+];
+
 function deviceId() {
   return String(Math.floor(10000000000 + Math.random() * 89999999999));
 }
@@ -313,6 +324,38 @@ function requireLogin(message) {
   if (!cookieOf()) throw fail("signIn", message);
 }
 
+async function rankPage(key) {
+  const rank = RANKS.find((item) => item.key === key);
+  if (!rank) throw fail("notfound", t("没有这个榜单"));
+  const data = await api("/api/ranking/resList", {
+    rankId: rank.rankId,
+    rangeType: 0,
+    pageSize: 100,
+  });
+  const list = (data && data.list) || [];
+  const albums = list
+    .map((item, index) => {
+      const album = albumOf(item);
+      if (!album) return null;
+      return {
+        ...album,
+        description: [`No.${index + 1}`, album.description].filter(Boolean).join(" · "),
+      };
+    })
+    .filter(Boolean);
+  return {
+    title: t(rank.name),
+    subtitle: t(rank.desc),
+    sections: [
+      {
+        title: t(rank.name),
+        albums,
+        empty: albums.length ? undefined : t("这个榜单暂时没有内容"),
+      },
+    ],
+  };
+}
+
 async function collectionPage() {
   requireLogin(t("收藏要登录才看得到，请在账号里用微信扫码登录"));
   const data = await api(
@@ -372,6 +415,21 @@ export async function browse({ page }) {
       ],
     };
   }
+
+  if (p === "rank" || p === "ranking") {
+    return {
+      title: t("排行榜"),
+      sections: [
+        {
+          title: t("排行榜"),
+          links: RANKS.map((rank) => ({ title: t(rank.name), page: `rank:${rank.key}` })),
+        },
+      ],
+    };
+  }
+
+  const rank = /^rank:([a-z]+)$/.exec(p);
+  if (rank) return rankPage(rank[1]);
 
   if (p === "collect" || p === "favorites") return collectionPage();
   if (p === "listen" || p === "history") return recentPage();

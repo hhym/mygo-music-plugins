@@ -6,6 +6,7 @@
 
 - 首页「为你推荐」：`/api/home/webHomePage`
 - 分类：有声小说、相声评书、曲艺戏曲、儿童、文学、成功、人文、生活、财经、健康、历史
+- 排行榜：热播榜、新书榜、热搜榜、好评榜、收藏榜、完结榜、免费榜、会员榜
 - 书籍详情与章节目录：`/api/book/detail` + `/api/book/resource`
 - 播放：`/api/gateway/getListenPath` 返回 m4a 直链，支持 Range 续播
 - 搜索：站点搜索接口（需要登录）
@@ -36,6 +37,8 @@
 | --- | --- |
 | 首页 | `GET /api/home/webHomePage?deviceId=` |
 | 分类 id 列表 | `GET /api/category/getResourceList?entityType=1&entityId=<id>&pageNum=1&dsize=20&labelIds=10001&showFilters=0` |
+| 榜单分组 | `GET /api/ranking/groupList?groupId=0&groupType=1` |
+| 榜单内容 | `GET /api/ranking/resList?rankId=<id>&rangeType=0&pageSize=100` |
 | 分类书籍 | `GET /api/category/getResourceList?entityType=0&entityId=0&pageNum=0&dsize=20&labelIds=&showFilters=0&bookIds=<JSON>` |
 | 书籍详情 | `GET /api/book/detail?id=<bookId>&type=1` |
 | 章节 | `GET /api/book/resource?bookId=<bookId>&pageNum=<n>&pageSize=50&sortType=0&isUp=0` |
