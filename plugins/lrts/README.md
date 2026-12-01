@@ -9,6 +9,7 @@
 - 书籍详情与章节目录：`/api/book/detail` + `/api/book/resource`
 - 播放：`/api/gateway/getListenPath` 返回 m4a 直链，支持 Range 续播
 - 搜索：站点搜索接口（需要登录）
+- 左侧「收听记录」「我的收藏」：登录后展示最近收听与收藏的书籍
 - 微信扫码登录：原生微信开放平台二维码，不依赖站点自己的登录弹窗
 
 ## 登录说明
@@ -24,7 +25,7 @@
 
 ## 已知限制
 
-- 播放和搜索需要登录；未登录时分别返回 485 / 9999，插件会提示扫码。
+- 播放、搜索、收听记录、收藏都需要登录；未登录时插件会提示扫码。
 - 书籍章节每页最多 50 条，插件会自动翻页取全目录。
 - 节目/专辑（非书籍）暂未作为独立条目接入，搜索与分类以书籍为主。
 - 音频直链由站点/CDN 下发，若某集下架或变为付费内容，播放会提示「没有可播放的地址」。
@@ -41,5 +42,7 @@
 | 播放 | `GET /api/gateway/getListenPath?entityType=1&entityId=<bookId>&trackId=<tmeId>&section=<n>&resId=<sectionId>&opType=0&quality=1` |
 | 搜索 | `GET /api/search/searchBookAlbum?keyword=&searchId=&sort=1&pageNum=&pageSize=` |
 | 用户 | `GET /api/user/getUserInfo` |
+| 收藏列表 | `POST /api/collection/getCollectionBooks` |
+| 收听记录 | `GET /api/collection/getRecentListenBooks?srcType=101` |
 | 微信授权地址 | `POST /api/user/thirdPartyOAuthAuthorizeUrl` |
 | 微信登录 | `POST /api/user/thirdPartyOAuthLogin` |
