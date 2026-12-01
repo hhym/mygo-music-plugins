@@ -197,6 +197,25 @@ export async function album({ id } = {}) {
 
 function decodeNow(enc) { return String(enc || "").split("*").filter(Boolean).map((n) => String.fromCharCode(Number(n))).join(""); }
 function audioType(u) { return /\.mp3(?:$|\?)/i.test(u) ? "mp3" : "m4a"; }
+// MyGo 的 MP4 解码器初始化时会 Seek(0, End) 取文件大小；直连时没有 size 会拿到 MaxInt64。
+// 这里先用 HEAD 取 Content-Length，HEAD 不可用时用 Range 0-0 从 Content-Range 取总大小。
+async function mediaSize(u, referer) {
+  const headers = { "user-agent": UA, referer };
+  try {
+    const res = await fetch(u, { method: "HEAD", headers });
+    if (res.ok) {
+      const n = Number(res.headers.get("content-length"));
+      if (Number.isFinite(n) && n > 0) return { size: n, type: (res.headers.get("content-type") || "").includes("mpeg") ? "mp3" : audioType(u) };
+    }
+  } catch (e) {}
+  try {
+    const res = await fetch(u, { headers: { ...headers, range: "bytes=0-0" } });
+    const cr = res.headers.get("content-range") || "";
+    const n = Number((cr.match(/\/(\d+)\s*$/) || [])[1]);
+    if (Number.isFinite(n) && n > 0) return { size: n, type: (res.headers.get("content-type") || "").includes("mpeg") ? "mp3" : audioType(u) };
+  } catch (e) {}
+  return { size: 0, type: audioType(u) };
+}
 const isWindows = () => /win/i.test(host.platform || "");
 function fileFor(slot) { return `${String(host.dataDir).replace(/[\\/]+$/, "")}${isWindows() ? "\\" : "/"}qmtsw-${slot}.m4a`; }
 function fileURL(path) {
@@ -217,7 +236,7 @@ function candidates() {
   for (const p of FFMPEG_DIRS[isWindows() ? "win32" : host.platform] || []) list.push(p);
   return [...new Set(list)];
 }
-function transcodeOn() { const v = host.setting("transcode"); return !(v === undefined || v === null || v === "" || String(v) === "0"); }
+function transcodeOn() { const v = host.setting("transcode"); return !(v !== undefined && v !== null && String(v).trim() === "0"); }
 async function transcode(url, path, referer) {
   if (typeof host.spawn !== "function") throw new Error("host.spawn is not available");
   let last = "";
@@ -257,8 +276,11 @@ export async function stream({ id } = {}) {
   // 播放页给的是 http://audio.xmcdn.com/...，同一路径 https 也能 206，优先用 https。
   u = httpsUrl(u);
   const type = audioType(u);
-  if (type === "mp3") return { url: u, type: "mp3", headers: { referer: abs(target), "user-agent": UA }, title: "" };
-  if (!transcodeOn()) return { url: u, type: "m4a", headers: { referer: abs(target), "user-agent": UA }, title: "" };
+  const headers = { referer: abs(target), "user-agent": UA };
+  if (type === "mp3") { const info = await mediaSize(u, headers.referer); return info.size ? { url: u, type: "mp3", size: info.size, headers, title: "" } : { url: u, type: "mp3", headers, title: "" }; }
+  // 0.2.1：qmtsw 的 m4a 实测是 HE-AAC（SBR），MyGo 内核不支持，直连会报 unsupported stream 并留下 0 字节缓存。
+  // 默认改回转码；只有明确在设置里填 transcode=0 才走直连（仅适用于 AAC-LC 章节）。
+  if (!transcodeOn()) { const info = await mediaSize(u, headers.referer); return info.size ? { url: u, type: "m4a", size: info.size, headers, title: "" } : { url: u, type: "m4a", headers, title: "" }; }
   const slots = stored("qmtsw:slots", []);
   const key = String(target);
   let slot = slots.indexOf(key);

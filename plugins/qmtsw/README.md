@@ -3,7 +3,7 @@
 给 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）写的评书插件，数据来自 [www.qmtsw.com](https://www.qmtsw.com)（我听评书网）。
 
 - 插件 ID：`qmtsw`
-- 版本：`0.2.0`
+- 版本：`0.2.1`
 - 播放方式：`stream`
 
 无需账号，打开即用。
@@ -30,17 +30,32 @@
 
 ## 播放
 
-0.2.0 默认**直接播放**播放页 `var now` 给出的 `audio.xmcdn.com` m4a 直链，不再强制本机装 ffmpeg：
+0.2.1 **默认用本机 ffmpeg 转码**：qmtsw 的 m4a 实测是 **HE-AAC（SBR）**，MyGo 的 `go-aac` 解码器不支持，会报：
+
+```text
+go-aac/pcm: unsupported stream: SBR (HE-AAC): explicit object type 5 over 2
+```
+
+0.2.0 默认直连时，应用拿到 HE-AAC 后解码初始化失败，缓存目录只留下 0 字节 `.part`，表现就是“缓存之后不能播放”。补 `size` 也救不了 HE-AAC，必须转成 AAC-LC。
+
+0.2.1 的处理：
+
+- 默认 `ffmpeg -c:a aac -b:a 64k -movflags +faststart` 转成 AAC-LC，再交给应用播放
+- 转码文件写到插件数据目录的 `qmtsw-<slot>.m4a`，8 个槽位轮换
+- 设置 `transcode` 填 `0` 才走直连；直连会补 `size`（HEAD 的 `Content-Length`，失败时用 `Range: bytes=0-0` 的 `Content-Range`），仅适合 AAC-LC 章节
+- `ffmpeg` 支持 PATH、常见安装目录和 `/snap/bin/ffmpeg`，设置里也可填绝对路径
+
+实测样本：
 
 ```text
 https://www.qmtsw.com/play/5003-0-0.html
-  var now = "http://audio.xmcdn.com/group11/M04/5B/C4/wKgDa1XkbuiRpU4HAJS7_MGC080254.m4a"
+  http://audio.xmcdn.com/group11/M04/5B/C4/wKgDa1XkbuiRpU4HAJS7_MGC080254.m4a
+  → https, 9,747,452 字节, codec_name=aac, profile=HE-AAC
+  → ffmpeg 转 AAC-LC 后，MyGo openStream 读取正常（44100Hz）
 ```
 
-插件会把 `http://` 换成 `https://`，实测同路径 `Range: bytes=0-2047` 返回 `206 Partial Content`、`audio/mp4`，文件是 AAC-LC，应用可直接解。部分老章节可能是 HE-AAC；真遇到无声/只有杂音，再把设置里的「转码播放」填 `1`，插件会用本机 ffmpeg 转成 AAC-LC。`ffmpeg` 支持 PATH、常见安装目录和 `/snap/bin/ffmpeg`，设置里也可填绝对路径。
-
-2026-12-01 本机实测：`/show/5003.html` 解析出《黄金瞳（郭益达）》884 集，第一集播放页取到上面这条直链，音频大小 9,747,452 字节。云主机出口访问 `www.qmtsw.com` 仍可能回 `520`，属于站点/CDN 的区域限制；本机网络正常时不受影响。
+2026-12-01 本机（Windows，ffmpeg 9.0.2）实测：`/show/5003.html` 解析出《黄金瞳（郭益达）》884 集。云主机出口访问 `www.qmtsw.com` 仍可能回 `520`，属于站点/CDN 的区域限制；本机网络正常时不受影响。
 
 ## 权限
 
-`www.qmtsw.com`、`qmtsw.com`、`*.xmcdn.com`、`img.21lizhi.com`；插件仍声明 `ffmpeg` 进程权限，但只在设置里把「转码播放」填 `1` 时才使用。
+`www.qmtsw.com`、`qmtsw.com`、`*.xmcdn.com`、`img.21lizhi.com`；插件声明 `ffmpeg` 进程权限，0.2.1 默认就会使用。
