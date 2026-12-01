@@ -19942,7 +19942,7 @@ const SRC_pan115 = (function () {
   const UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
   const REFERER = WEB + "/";
-  const PAGE_SIZE = 100;
+  const PAGE_SIZE = 1000;
   const STREAM_TTL = 20 * 60 * 1000;
   const AUDIO_EXT = new Set([
     "mp3", "m4a", "m4b", "aac", "flac", "wav", "ape", "ogg", "oga", "opus",
@@ -20111,7 +20111,13 @@ const SRC_pan115 = (function () {
   }
 
   function isFolderItem(item) {
-    return !item || !item.pc;
+    if (!item) return false;
+    // 115 的目录项同样带 18 位 pc，不能用 pc 判断；fc=0 才是文件夹，fc=1 是文件
+    const fc = item.fc === undefined || item.fc === null ? "" : String(item.fc);
+    if (fc === "0") return true;
+    if (fc === "1") return false;
+    if (/^\d+$/.test(String(item.cid || "")) && !extOf(item.n)) return true;
+    return false;
   }
 
   function folderCidOf(item) {
@@ -20181,9 +20187,12 @@ const SRC_pan115 = (function () {
   }
 
   async function listAudio(cid, offset) {
-    const page = await listFiles(cid, offset, { audioOnly: true });
+    // type=3 不按 cid 生效，只能整夹拉取后本地过滤音频
+    const page = await listFiles(cid, offset);
     const items = page.items.filter((item) => !isFolderItem(item) && isAudio(item.n));
-    return { items, count: page.count, hasMore: page.hasMore || items.length >= PAGE_SIZE };
+    const start = Math.max(0, Number(offset) || 0);
+    const hasMore = page.items.length >= PAGE_SIZE && start + page.items.length < page.count;
+    return { items, count: page.count, hasMore };
   }
 
   // ---------- 模型转换 ----------
@@ -20571,8 +20580,8 @@ const SRC_pan115 = (function () {
     const hit = streamCache.get(pickcode);
     if (hit && Date.now() - hit.at < STREAM_TTL) return hit.url;
     const data = await apiGet("/files/download", { pickcode });
-    const payload = (data && data.data) || {};
-    const url = String(payload.file_url || payload.url || "");
+    const payload = (data && data.data) || data || {};
+    const url = String(payload.file_url || (data && data.file_url) || payload.url || "");
     if (!data || data.state === false || !url) {
       throw fail("unavailable", "115 没有给出下载地址：" + String((data && (data.error || data.message)) || "未知原因"));
     }

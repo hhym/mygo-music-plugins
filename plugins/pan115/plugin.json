@@ -2,7 +2,7 @@
   "id": "pan115",
   "name": "115网盘",
   "description": "把 115 网盘当曲库：文件夹是专辑，音频文件是曲目；网页扫码登录，目录浏览，115 直链播放。",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "icon": "icon.png",

@@ -446,7 +446,7 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ## 聚合包（`allinone/`）
 
-把全部 67 个单站插件（含未列入下表的玫瑰听书网）合成一个插件，1.0.13 起共 67 源，含 MvBox 点歌台、92KK、天方听书、听世界、好看听书网与囧贼听书，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
+把全部 67 个单站插件（含未列入下表的玫瑰听书网）合成一个插件，1.0.14 起共 67 源，含 MvBox 点歌台、92KK、天方听书、听世界、好看听书网与囧贼听书，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
 
 - 目录：`allinone/`（`index.js` 约 1.8MB，67 个源各包一层 IIFE）
 - 插件 id：`allinone-music`，显示名「MyGo 聚合音源」，`playback: stream`
