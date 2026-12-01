@@ -1,12 +1,11 @@
 {
   "id": "allinone-music",
   "name": "MyGo 聚合音源",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "minAppVersion": "0.1.20",
   "main": "index.js",
-  "icon": "icon.png",
   "playback": "stream",
-  "description": "把 58 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
+  "description": "把 59 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
   "permissions": {
     "network": [
       "*.126.net",
@@ -54,6 +53,7 @@
       "*.shitou.club",
       "*.ting05.com",
       "*.ting55.com",
+      "*.tingbook.com",
       "*.tingfm.com",
       "*.tingyou.fm",
       "*.tingyou8.vip",
@@ -61,6 +61,7 @@
       "*.www.eweizhi.com",
       "*.xmcdn.com",
       "*.yuetingba.cn",
+      "*.yuewen.com",
       "24bit.net",
       "2q06.com",
       "3.gcwdp.com",
@@ -196,6 +197,7 @@
       "www.tangdou.com",
       "www.ting05.com",
       "www.ting99.com",
+      "www.tingbook.com",
       "www.tingshuwang.cc",
       "www.tingyou.fm",
       "www.ttw.cx",
@@ -419,6 +421,12 @@
       "label": "99听书网 · ffmpeg 路径",
       "help": "留空自动查找。",
       "type": "text"
+    },
+    {
+      "key": "tingbook.cookie",
+      "label": "天方听书 · Cookie",
+      "help": "扫码登录失败时，把浏览器里 tingbook.com 的 Cookie 粘到这里（含 ywkey）",
+      "type": "password"
     },
     {
       "key": "qmtsw.transcode",
