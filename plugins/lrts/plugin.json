@@ -1,0 +1,51 @@
+{
+  "id": "lrts",
+  "name": "懒人听书",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "www.lanrentingshu.com",
+      "lanrentingshu.com",
+      "open.weixin.qq.com",
+      "long.open.weixin.qq.com",
+      "bookpic.lrts.me",
+      "*.lrts.me",
+      "*.xmcdn.com",
+      "*.lazyaudio.com",
+      "*.lrts.com",
+      "*.mting.info"
+    ]
+  },
+  "settings": [
+    {
+      "key": "cookie",
+      "label": "Cookie",
+      "type": "password",
+      "help": "扫码登录失败时，把浏览器里 lanrentingshu.com 的 Cookie 粘到这里"
+    }
+  ],
+  "navigation": [
+    { "builtin": "home" },
+    { "title": "分类", "page": "cats", "icon": "playlist" },
+    { "builtin": "liked", "title": "喜欢" }
+  ],
+  "requestHeaders": [
+    {
+      "hosts": [
+        "bookpic.lrts.me",
+        "*.lrts.me",
+        "*.xmcdn.com",
+        "*.lazyaudio.com",
+        "*.lrts.com",
+        "*.mting.info"
+      ],
+      "kinds": ["image"],
+      "headers": {
+        "referer": "https://www.lanrentingshu.com/"
+      }
+    }
+  ]
+}
