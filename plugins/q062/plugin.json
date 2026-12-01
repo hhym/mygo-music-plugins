@@ -1,7 +1,7 @@
 {
   "id": "q062",
   "name": "幻听听书",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
@@ -10,7 +10,9 @@
       "2q06.com",
       "*.2q06.com",
       "imagev2.xmcdn.com",
-      "*.xmcdn.com"
+      "*.xmcdn.com",
+      "img.pingshu5.net",
+      "*.pingshu5.net"
     ]
   },
   "navigation": [

@@ -19,6 +19,7 @@ const catRe = /^(\/[a-z0-9]+)\/([0-9]+)(?:-([0-9]+))?\.html$/;
 
 const pageCache = new Map();
 const knownTracks = new Map();
+const knownAlbums = new Map();
 
 function fail(code, message) { const e = new Error(message || code); e.code = code; return e; }
 function stored(k, f) { const v = host.storage.get(k); return v === undefined || v === null ? f : v; }
@@ -46,7 +47,7 @@ function imageFrom(html) {
   for (const m of [...String(html).matchAll(/<img\b([^>]*?)>/gi)]) {
     const src = attr(m[0], "data-original") || attr(m[0], "data-src") || attr(m[0], "src");
     if (src && !/none|blank|loading|lazy\.gif|placeholder|load\.png/i.test(src)) {
-      const a = absolute(src);
+      const a = absolute(src).replace(/^http:\/\//i, "https://");
       if (/\.(jpg|jpeg|png|webp)/i.test(a) || /xmcdn|img/i.test(a)) return a;
     }
   }
@@ -61,6 +62,19 @@ function makeTrack(id, name, extra) {
     album: e.album || { id: "", name: "", imageUrl: "" },
     duration: 0,
   };
+}
+function makeAlbum(path, name, imageUrl) {
+  return { id: "album:" + path, name: clean(name) || "未命名专辑", imageUrl: absolute(imageUrl), artists: [], path: path };
+}
+function rememberAlbums(list) { for (const a of list || []) if (a && a.id) knownAlbums.set(String(a.id), a); }
+function albumBy(id) { return knownAlbums.get(String(id || "")) || null; }
+function albumPathOf(raw) {
+  let s = String(raw || "").trim();
+  if (s.startsWith("album:")) s = s.slice(6);
+  if (detailRe.test(s)) return s;
+  const a = albumBy(raw);
+  if (a && detailRe.test(a.path)) return a.path;
+  return "";
 }
 function remember(list) { for (const t of list || []) if (t && t.id) knownTracks.set(String(t.id), t); }
 function trackBy(id) { return knownTracks.get(String(id)) || stored("likedTracks", {})[id] || stored("historyTracks", {})[id] || null; }
@@ -127,6 +141,30 @@ function cardList(page, limit) {
   return out;
 }
 
+function parseAlbums(page, limit) {
+  const s = String(page || "");
+  const out = [];
+  const seen = new Set();
+  for (const m of s.matchAll(/<a\b([^>]*)>([\s\S]{0,520}?)<\/a>/gi)) {
+    const tag = m[1] || "";
+    const href = attr(tag, "href");
+    if (!href) continue;
+    const path = href.startsWith("http") ? (href.indexOf(BASE) === 0 ? href.slice(BASE.length) : "") : href;
+    if (!path || !detailRe.test(path) || seen.has(path)) continue;
+    const name = clean(attr(tag, "title") || (m[2].match(/class="f-bold"[^>]*>([^<]+)</) || [])[1] || m[2]);
+    if (!name || name.length < 2 || name.length > 90) continue;
+    if (/^(首页|分类|搜索|全部|更多|下一页|上一页|播放|收听|下载|排行|立即播放)$/.test(name)) continue;
+    const block = s.slice(Math.max(0, (m.index || 0) - 420), Math.min(s.length, (m.index || 0) + 520));
+    const cover = imageFrom(m[2]) || imageFrom(block);
+    const album = makeAlbum(path, name, cover);
+    seen.add(path);
+    knownAlbums.set(album.id, album);
+    out.push(album);
+    if (limit && out.length >= limit) break;
+  }
+  return out;
+}
+
 function catList(page) {
   const s = String(page || "");
   const out = [];
@@ -168,28 +206,30 @@ async function bookInfo(path) {
     (page.match(/<em>([^<]{2,60})<\/em>/) || [])[1] ||
     ""
   );
-  const cover = imageFrom(page) || (page.match(/https?:\/\/imagev2\.xmcdn\.com[^\s"'<>]+\.(?:jpg|png|webp)/i) || [])[0] || "";
+  const cover = (page.match(/https?:\/\/img\.pingshu5\.net\/uploads\/pbook\/[^\s"'<>]+/i) || [])[0] || imageFrom(page) || (page.match(/https?:\/\/imagev2\.xmcdn\.com[^\s"'<>]+\.(?:jpg|png|webp)/i) || [])[0] || "";
   const anchor = clean((page.match(/播讲：<\/span>(?:<a[^>]*>)?([^<]{1,20})/) || [])[1] || (page.match(/主播[:：]<\/?[^>]*>([^<]{1,20})/) || [])[1] || "");
   const author = clean((page.match(/作者：<\/span>(?:<a[^>]*>)?([^<]{1,20})/) || [])[1] || "");
   const type = clean((page.match(/类型：<\/span>([^<]{1,12})/) || [])[1] || "");
   const desc = clean((page.match(/<meta\s+name="description"\s+content="([^"]+)"/i) || [])[1] || "");
   const chapters = [];
   const seen = new Set();
-  for (const m of page.matchAll(/<a\b([^>]*)>([\s\S]{0,120}?)<\/a>/gi)) {
+  const blocks = [...page.matchAll(/<ul[^>]*class="[^"]*ul-36[^"]*"[^>]*>([\s\S]*?)<\/ul>/gi)].map((m) => m[1]);
+  const scopes = blocks.length ? blocks : [page];
+  for (const body of scopes) for (const m of body.matchAll(/<a\b([^>]*)>([\s\S]{0,120}?)<\/a>/gi)) {
     const href = attr(m[1] || "", "href");
     if (!href) continue;
     const p = href.startsWith("http") ? (href.indexOf(BASE) === 0 ? href.slice(BASE.length) : "") : href;
     if (!playRe.test(p) || seen.has(p)) continue;
     seen.add(p);
-    const name = clean(m[2]);
-    if (!name) continue;
+    let name = clean(m[2]);
+    if (!name || /^(开始收听|立即播放|播放)$/.test(name)) continue;
     chapters.push({ path: p, name: name });
   }
-  return { title: title || "未命名", cover: absolute(cover), anchor: anchor, author: author, type: type, desc: desc, chapters: chapters };
+  return { title: title || "未命名", cover: absolute(cover).replace(/^http:\/\//i, "https://"), anchor: anchor, author: author, type: type, desc: desc, chapters: chapters };
 }
 
 function chaptersToTracks(path, info) {
-  const albumId = path;
+  const albumId = "album:" + path;
   return info.chapters.map((c, i) =>
     makeTrack(c.path, c.name || "第 " + (i + 1) + " 集", {
       album: { id: albumId, name: info.title, imageUrl: info.cover },
@@ -223,8 +263,8 @@ async function scanIndex() {
     for (let page = 1; page <= 2; page++) {
       try {
         const path = page === 1 ? c.prefix + "/" + c.tid + ".html" : c.prefix + "/" + c.tid + "-" + page + ".html";
-        const list = cardList(await html(path), 30);
-        for (const t of list) if (!seen.has(t.id)) { seen.add(t.id); items.push({ id: t.id, name: t.name, imageUrl: t.album && t.album.imageUrl }); }
+        const list = parseAlbums(await html(path), 30);
+        for (const a of list) if (!seen.has(a.id)) { seen.add(a.id); items.push({ id: a.id, name: a.name, imageUrl: a.imageUrl }); }
       } catch (e) { /* 单页失败不影响索引 */ }
     }
   }
@@ -236,19 +276,22 @@ export async function search(args) {
   const query = String((args && args.query) || "").trim();
   const kind = (args && args.kind) || "tracks";
   const offset = Number((args && args.offset) || 0);
-  if (kind !== "tracks" && kind !== "track") return { tracks: [], more: false };
-  if (!query) return { tracks: [], more: false };
+  if (kind !== "tracks" && kind !== "track" && kind !== "albums" && kind !== "album") return { tracks: [], albums: [], more: false };
+  if (!query) return { tracks: [], albums: [], more: false };
   if (/\d{2,}/.test(query) && query.length < 4) {
-    return { tracks: [], more: false };
+    return { tracks: [], albums: [], more: false };
   }
   const items = await scanIndex();
   const core = query.replace(/[《》\s]/g, "").toLowerCase();
   const hits = items
     .filter((it) => it.name.replace(/\s/g, "").toLowerCase().indexOf(core) >= 0)
     .slice(0, 60);
-  const tracks = hits.map((it) => makeTrack(it.id, it.name, { album: { id: it.id, name: CFG.name, imageUrl: it.imageUrl || "" } }));
+  const albums = hits.map((it) => ({ id: it.id, name: it.name, imageUrl: it.imageUrl || "", artists: [] }));
+  rememberAlbums(albums);
+  if (kind === "albums" || kind === "album") return { albums: albums.slice(offset, offset + 20), more: albums.length > offset + 20 };
+  const tracks = hits.map((it) => makeTrack(it.id, it.name, { album: { id: it.id, name: it.name, imageUrl: it.imageUrl || "" } }));
   remember(tracks);
-  return { tracks: tracks.slice(offset, offset + 20), more: tracks.length > offset + 20 };
+  return { tracks: tracks.slice(offset, offset + 20), albums: [], more: tracks.length > offset + 20 };
 }
 
 export function suggest(args) {
@@ -263,14 +306,12 @@ export function suggest(args) {
 
 export async function home() {
   const page = await html(CFG.homePath || "/");
-  const list = cardList(page, 40);
+  const list = parseAlbums(page, 40);
   const cats = catList(page);
   if (cats.length) catCache = cats;
-  remember(list);
-  const sections = [];
-  if (list.length) sections.push({ title: "最新更新", tracks: list, pageTitle: CFG.name });
-  if (cats.length) sections.push({ title: "分类", links: cats.map((c) => ({ title: c.name, page: "cat:" + c.prefix + ":" + c.tid + ":1" })) });
-  return { title: CFG.name, subtitle: CFG.subtitle, sections: sections };
+  rememberAlbums(list);
+  if (!list.length) throw fail("unavailable", "首页没有解析到专辑，站点可能改版");
+  return { title: CFG.name, subtitle: CFG.subtitle, sections: [{ title: "热门专辑", albums: list }] };
 }
 
 export async function browse(args) {
@@ -283,22 +324,27 @@ export async function browse(args) {
   const prefix = m[1], tid = m[2], pageNo = Number(m[3]) || 1;
   const name = (cats.find((c) => c.prefix === prefix && c.tid === tid) || {}).name || "分类";
   const path = pageNo === 1 ? prefix + "/" + tid + ".html" : prefix + "/" + tid + "-" + pageNo + ".html";
-  const list = cardList(await html(path), 40);
+  const pageHtml = await html(path);
+  const at = pageHtml.indexOf('class="row3');
+  let scope = pageHtml;
+  if (at >= 0) {
+    const end = pageHtml.indexOf("</ul>", at);
+    scope = pageHtml.slice(at, end > 0 ? end : at + 8000);
+  }
+  const list = parseAlbums(scope, 40);
+  rememberAlbums(list);
   const next = pageNo < 40 && list.length >= 10 ? [{ title: "下一页", page: "cat:" + prefix + ":" + tid + ":" + (pageNo + 1) }] : [];
   return {
     title: name,
     subtitle: CFG.name + " · 第 " + pageNo + " 页",
-    sections: [{ title: name, tracks: list }].concat(next.length ? [{ title: "更多", links: next.concat(links.slice(0, 6)) }] : [{ title: "分类", links: links }]),
+    sections: [{ title: name, albums: list }].concat(next.length ? [{ title: "更多", links: next }] : []),
   };
 }
 
 export async function album(args) {
-  let key = String((args && args.id) || "");
-  if (!key.startsWith("/")) {
-    const t = trackBy(key);
-    if (t) key = t.id;
-  }
-  if (!key.startsWith("/")) throw fail("invalid", "没有这本专辑");
+  const raw = String((args && args.id) || "");
+  const key = albumPathOf(raw);
+  if (!key) throw fail("invalid", "没有这本专辑");
   const info = await bookInfo(key);
   const tracks = chaptersToTracks(key, info);
   remember(tracks);
@@ -308,9 +354,10 @@ export async function album(args) {
     info.type ? "类型：" + info.type : "",
     info.chapters.length ? "共 " + info.chapters.length + " 集" : "",
   ].filter(Boolean).join(" · ");
+  rememberAlbums([{ id: "album:" + key, name: info.title, imageUrl: info.cover || "", path: key }]);
   return {
     album: {
-      id: key,
+      id: "album:" + key,
       name: info.title,
       imageUrl: info.cover || undefined,
       artists: info.anchor ? [{ name: info.anchor }] : undefined,
@@ -322,7 +369,11 @@ export async function album(args) {
 
 export async function stream(args) {
   const raw = String((args && args.id) || "");
-  let path = raw;
+  let path = raw.startsWith("album:") ? raw.slice(6) : raw;
+  if (!path.startsWith("/")) {
+    const a = albumBy(raw);
+    if (a) path = a.path;
+  }
   if (!path.startsWith("/")) {
     const t = trackBy(raw);
     if (t) path = t.id;
@@ -340,7 +391,7 @@ export async function stream(args) {
     url: audio.url,
     type: /\.mp3(?:$|\?)/i.test(audio.url) ? "mp3" : "m4a",
     headers: { referer: audio.referer, "user-agent": UA },
-    title: (trackBy(raw) || {}).name || "",
+    title: (trackBy(raw) || albumBy(raw) || {}).name || "",
   };
 }
 
