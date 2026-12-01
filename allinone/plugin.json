@@ -1,7 +1,7 @@
 {
   "id": "allinone-music",
   "name": "MyGo 聚合音源",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
@@ -411,7 +411,7 @@
     {
       "key": "pan115.rootCid",
       "label": "115网盘 · 根目录 CID",
-      "help": "只在这个文件夹里找专辑和音频，留空或填 0 表示网盘根目录。在 115 网页版进入文件夹，地址栏 cid= 后面那串数字就是。",
+      "help": "只在这个文件夹里找专辑和音频，留空或填 0 表示网盘根目录。在 115 网页版打开「全部文件」，地址栏 https://115.com/storage/allfiles?cid= 后面那串数字就是。",
       "type": "text"
     },
     {

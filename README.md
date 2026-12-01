@@ -42,7 +42,7 @@
 | 28 | [24bit无损音乐](plugins/24bit/) | [www.24bit.net](https://www.24bit.net/) | `24bit` | 1.0.3 | 能，首页榜单实时解析并补全歌曲/歌手封面；榜单页可直接播放解析出的单曲，搜索同时列 16bit 44.1kHz 与 24bit 192kHz，单曲页取 FLAC 直链；24bit 96kHz 接口不稳定，未作主链路 |
 | 29 | [MvBox点歌台](plugins/mvbox-plugin/) | [space.mvbox.cn](https://space.mvbox.cn/) | `mvbox-plugin` | 1.4.1 | 能，内置 1654 首已验证 CDN 直链；73 位歌手分原创 1148 / 伴奏 506，支持搜索、Cookie 与账号密码登录 |
 | 30 | [轻轻音乐网](plugins/bqqq-music/) | [www.bqqq.cc](https://www.bqqq.cc/) | `bqqq-music` | 1.0.1 | 能，`puduoduo.top` 公开接口搜索/榜单/歌词，`musicurl` 取网易云 MP3/FLAC 直链，Range 206；搜索最多 50 条，新歌速递已补齐封面 |
-| 31 | [115网盘](plugins/pan115/) | [115.com](https://115.com/) | `pan115` | 1.0.0 | 网盘当曲库：网页扫码登录后列目录、按文件夹播音频，直链现开现播；文件在你自己号里，能不能播取决于文件编码与会员带宽 |
+| 31 | [115网盘](plugins/pan115/) | [115.com](https://115.com/) | `pan115` | 1.0.1 | 网盘当曲库：网页扫码登录后列目录、按文件夹播音频，直链现开现播；文件在你自己号里，能不能播取决于文件编码与会员带宽 |
 
 ### DJ音乐（5 个）
 
@@ -202,7 +202,7 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 ### 115网盘（pan115）
 
-站点：https://115.com/。115 没有可播放的公开内容接口，插件把网盘当曲库：文件夹是专辑，里面的音频是曲目。登录用网页扫码（`host.webSignIn` 等 `UID`/`CID`/`SEID`），也支持粘贴整段 Cookie；列表走 `webapi.115.com/files`，播放走 `/files/download?pickcode=` 换临时直链（缓存 20 分钟）。`lvzhenbo/115-plus-desktop` 那套 `proapi.115.com/open/*` 需要 AppID + OAuth，仓库里的 `.env` 是空的、CI 用 secret 注入，普通用户走不通，所以没用它。详见 [plugins/pan115/README.md](plugins/pan115/README.md)。
+站点：https://115.com/。115 没有可播放的公开内容接口，插件把网盘当曲库：文件夹是专辑，里面的音频是曲目。登录用网页扫码（`host.webSignIn` 等 `UID`/`CID`/`SEID`），也支持粘贴整段 Cookie；根目录用「115.com/storage/allfiles?cid=」里的 cid 指定；列表走 `webapi.115.com/files`，播放走 `/files/download?pickcode=` 换临时直链（缓存 20 分钟）。`lvzhenbo/115-plus-desktop` 那套 `proapi.115.com/open/*` 需要 AppID + OAuth，仓库里的 `.env` 是空的、CI 用 secret 注入，普通用户走不通，所以没用它。详见 [plugins/pan115/README.md](plugins/pan115/README.md)。
 
 ## DJ音乐
 
@@ -446,7 +446,7 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ## 聚合包（`allinone/`）
 
-把全部 67 个单站插件（含未列入下表的玫瑰听书网）合成一个插件，1.0.12 起共 67 源，含 MvBox 点歌台、92KK、天方听书、听世界、好看听书网与囧贼听书，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
+把全部 67 个单站插件（含未列入下表的玫瑰听书网）合成一个插件，1.0.13 起共 67 源，含 MvBox 点歌台、92KK、天方听书、听世界、好看听书网与囧贼听书，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
 
 - 目录：`allinone/`（`index.js` 约 1.8MB，67 个源各包一层 IIFE）
 - 插件 id：`allinone-music`，显示名「MyGo 聚合音源」，`playback: stream`
