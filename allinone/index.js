@@ -19915,6 +19915,780 @@ const SRC_bqqq_music = (function () {
   setSetting: null,
   };
 })();
+/* ===== 115网盘（pan115）===== */
+const SRC_pan115 = (function () {
+  const host = subHost("pan115");
+  // 115网盘（115.com）— MyGo Music 插件
+  //
+  // 115 没有公开的「在线听书」接口，这里把网盘当成曲库：
+  //   一个文件夹 = 一张专辑，文件夹里的音频文件 = 曲目。
+  //
+  // 接口全部来自 115 网页版（webapi.115.com，Cookie 鉴权），
+  // 与 lvzhenbo/115-plus-desktop 用的是同一套 115 后端，只是那个客户端走
+  // 开放平台（proapi.115.com + OAuth access_token，需要 AppID/AppKey），
+  // 普通用户拿不到 AppID，所以插件改走网页版 Cookie：
+  //
+  //   GET  /files?aid=1&cid=<目录>&offset=&limit=&show_dir=&type=3   列目录/列音频
+  //   GET  /files/download?pickcode=<提取码>                          取下载直链
+  //   GET  /files/search?search_value=<词>&cid=<目录>                 站内搜索
+  //   GET  /user/info                                                账号信息（可失败）
+  //
+  // 登录用 host.webSignIn 打开 115 网页扫码，拿 UID / CID / SEID 三个 Cookie；
+  // 也可以在设置里直接粘贴整段 Cookie。
+  // 下载直链有效期不长，这里缓存 20 分钟，到点重新申请。
+
+  const API = "https://webapi.115.com";
+  const WEB = "https://115.com";
+  const UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const REFERER = WEB + "/";
+  const PAGE_SIZE = 100;
+  const STREAM_TTL = 20 * 60 * 1000;
+  const AUDIO_EXT = new Set([
+    "mp3", "m4a", "m4b", "aac", "flac", "wav", "ape", "ogg", "oga", "opus",
+    "wma", "amr", "aif", "aiff", "tta", "wv", "dsf", "dff", "mgg", "mid",
+  ]);
+
+  function fail(code, message) {
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
+  }
+
+  const stored = (key, fallback) => {
+    const value = host.storage.get(key);
+    return value === undefined || value === null ? fallback : value;
+  };
+  const keep = (key, value) => host.storage.set(key, value);
+
+  // ---------- 登录 ----------
+
+  function normalizeCookie(raw) {
+    const value = String(raw || "")
+      .trim()
+      .replace(/^cookie\s*:\s*/i, "")
+      .replace(/\r?\n/g, "; ");
+    if (!value || !value.includes("=")) return "";
+    return value
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part.includes("="))
+      .join("; ");
+  }
+
+  function currentCookie() {
+    return normalizeCookie(host.setting("cookie")) || normalizeCookie(stored("authCookie", ""));
+  }
+
+  function forgetCookie() {
+    keep("authCookie", "");
+    keep("account", null);
+    keep("dirNames", {});
+    keep("dirParents", {});
+  }
+
+  function isAuthError(data) {
+    const code = Number((data && (data.errno || data.errNo || data.code)) || 0);
+    const message = String((data && (data.error || data.message)) || "");
+    if (code === 990001 || code === 40140125 || code === 40140121) return true;
+    return /登录|login/i.test(message) && (data.state === false || data.state === 0);
+  }
+
+  async function signIn() {
+    if (typeof host.webSignIn !== "function") {
+      throw fail("signIn", "当前客户端不支持网页登录，请在设置里粘贴 115 Cookie");
+    }
+    let cookie = "";
+    try {
+      const result = await host.webSignIn({
+        url: WEB + "/",
+        cookiesOf: API + "/files",
+        until: ["UID", "CID", "SEID"],
+        userAgent: UA,
+      });
+      cookie = normalizeCookie(result && result.cookie);
+    } catch (error) {
+      throw fail("signIn", (error && error.message) || "115 登录失败");
+    }
+    if (!cookie) throw fail("signIn", "没有拿到 115 登录 Cookie，请重试");
+    const account = await verify(cookie);
+    keep("authCookie", cookie);
+    keep("account", account);
+    return account;
+  }
+
+  async function verify(cookie) {
+    try {
+      const data = await apiGet("/user/info", {}, cookie);
+      if (data && data.state) {
+        const info = data.data || {};
+        return {
+          id: String(info.user_id || info.uid || ""),
+          name: String(info.user_name || info.nickname || info.user_nick || "115 用户"),
+          imageUrl: String(info.headimg || info.face || ""),
+          page: "account",
+        };
+      }
+    } catch (_) {
+      // 账号信息拿不到不算登录失败，下面用文件列表兜底。
+    }
+    return { id: "", name: "115 用户", imageUrl: "", page: "account" };
+  }
+
+  async function setSetting({ key, value } = {}) {
+    if (key !== "cookie") return;
+    const cookie = normalizeCookie(value);
+    if (!cookie) {
+      forgetCookie();
+      return;
+    }
+    const account = await verify(cookie);
+    keep("authCookie", cookie);
+    keep("account", account);
+  }
+
+  function account() {
+    return stored("account", null) || null;
+  }
+
+  // ---------- 网络 ----------
+
+  async function apiGet(path, params, cookieOverride) {
+    const cookie = cookieOverride || currentCookie();
+    if (!cookie) throw fail("signIn", "请先登录 115 网盘（设置里粘贴 Cookie，或用网页扫码登录）");
+    const query = Object.entries(params || {})
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([key, value]) => key + "=" + encodeURIComponent(String(value)))
+      .join("&");
+    const url = API + path + (query ? "?" + query : "");
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          cookie,
+          referer: REFERER,
+          "user-agent": UA,
+          accept: "application/json, text/plain, */*",
+          "accept-language": "zh-CN,zh;q=0.9,en;q=0.6",
+        },
+        redirect: "follow",
+      });
+    } catch (error) {
+      throw fail("unavailable", "连不上 115：" + ((error && error.message) || "网络错误"));
+    }
+    if (!response.ok) throw fail("unavailable", "115 返回 HTTP " + response.status);
+    const text = await response.text();
+    if (!text || text[0] !== "{") {
+      throw fail("unavailable", "115 返回了网页而不是数据（Cookie 可能已失效）");
+    }
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (_) {
+      throw fail("unavailable", "115 返回的数据解析失败");
+    }
+    if (isAuthError(data)) {
+      forgetCookie();
+      throw fail("signIn", "115 登录已失效，请重新登录");
+    }
+    return data;
+  }
+
+  // ---------- 目录 ----------
+
+  function rootCid() {
+    const raw = String(host.setting("rootCid") || "").trim();
+    return /^\d+$/.test(raw) ? raw : "0";
+  }
+
+  function extOf(name) {
+    const match = String(name || "").match(/\.([a-z0-9]{1,5})$/i);
+    return match ? match[1].toLowerCase() : "";
+  }
+
+  function isAudio(name) {
+    return AUDIO_EXT.has(extOf(name));
+  }
+
+  function isFolderItem(item) {
+    return !item || !item.pc;
+  }
+
+  function folderCidOf(item) {
+    const cid = String((item && (item.cid || item.cid_str)) || "");
+    return /^\d+$/.test(cid) ? cid : "";
+  }
+
+  function rememberDir(cid, name, parentCid) {
+    if (!/^\d+$/.test(String(cid || ""))) return;
+    const names = stored("dirNames", {});
+    const parents = stored("dirParents", {});
+    names[cid] = String(name || ("目录 " + cid));
+    if (!parents[cid] && parentCid !== undefined && parentCid !== null) parents[cid] = String(parentCid);
+    const keys = Object.keys(names);
+    if (keys.length > 800) {
+      for (const old of keys.slice(0, keys.length - 800)) {
+        delete names[old];
+        delete parents[old];
+      }
+    }
+    keep("dirNames", names);
+    keep("dirParents", parents);
+  }
+
+  function dirName(cid) {
+    if (String(cid) === "0") return "根目录";
+    const names = stored("dirNames", {});
+    return names[String(cid)] || ("目录 " + cid);
+  }
+
+  function parentOf(cid) {
+    const parents = stored("dirParents", {});
+    const value = parents[String(cid)];
+    return value === undefined ? "" : value;
+  }
+
+  async function listFiles(cid, offset, { audioOnly = false } = {}) {
+    const params = {
+      aid: 1,
+      cid: String(cid),
+      o: "user_ptime",
+      asc: 0,
+      offset: Math.max(0, Number(offset) || 0),
+      limit: PAGE_SIZE,
+      show_dir: audioOnly ? 0 : 1,
+      code: 0,
+      scid: 0,
+      snap: 0,
+      natsort: 1,
+      record_open_time: 1,
+      source: "file",
+      format: "json",
+      star: 0,
+    };
+    if (audioOnly) params.type = 3;
+    const data = await apiGet("/files", params);
+    if (!data || data.state === false) {
+      throw fail("unavailable", String((data && (data.error || data.message)) || "115 目录读取失败"));
+    }
+    const items = Array.isArray(data.data) ? data.data : [];
+    const count = Number(data.count || items.length);
+    return {
+      items,
+      count,
+      hasMore: items.length >= PAGE_SIZE && (Number(offset) || 0) + items.length < count,
+    };
+  }
+
+  async function listAudio(cid, offset) {
+    const page = await listFiles(cid, offset, { audioOnly: true });
+    const items = page.items.filter((item) => !isFolderItem(item) && isAudio(item.n));
+    return { items, count: page.count, hasMore: page.hasMore || items.length >= PAGE_SIZE };
+  }
+
+  // ---------- 模型转换 ----------
+
+  function fileId(item) {
+    return "f:" + String(item.pc || "");
+  }
+
+  function folderId(cid) {
+    return "d:" + String(cid);
+  }
+
+  function audioShow(item, parentCid) {
+    const name = String(item.n || "");
+    return {
+      id: fileId(item),
+      name: name.replace(/\.([a-z0-9]{1,5})$/i, ""),
+      imageUrl: "",
+      description: "115 网盘 · " + dirName(parentCid) + " · " + formatSize(item.s),
+      category: extOf(name).toUpperCase(),
+      total: 1,
+    };
+  }
+
+  function folderShow(cid, name, count) {
+    return {
+      id: folderId(cid),
+      name: name || dirName(cid),
+      imageUrl: "",
+      description: "115 网盘文件夹" + (count ? " · " + count + " 个音频" : ""),
+      category: "文件夹",
+      total: Number(count) || 0,
+    };
+  }
+
+  function formatSize(bytes) {
+    const size = Number(bytes);
+    if (!size || size <= 0) return "";
+    if (size < 1024) return size + " B";
+    if (size < 1024 * 1024) return (size / 1024).toFixed(0) + " KB";
+    if (size < 1024 * 1024 * 1024) return (size / 1024 / 1024).toFixed(1) + " MB";
+    return (size / 1024 / 1024 / 1024).toFixed(2) + " GB";
+  }
+
+  function albumOf(show) {
+    return {
+      id: show.id,
+      name: show.name,
+      imageUrl: show.imageUrl || "",
+      artists: [{ id: "pan115", name: "115 网盘" }],
+    };
+  }
+
+  const knownTracks = new Map();
+  const knownShows = new Map();
+
+  function rememberShow(show) {
+    rememberShows([show]);
+  }
+
+  function rememberShows(list) {
+    if (!list || !list.length) return;
+    const data = stored("showMeta", {});
+    for (const show of list) {
+      if (!show || !show.id) continue;
+      knownShows.set(show.id, show);
+      data[show.id] = show;
+    }
+    const keys = Object.keys(data);
+    if (keys.length > 600) for (const old of keys.slice(0, keys.length - 600)) delete data[old];
+    keep("showMeta", data);
+  }
+
+  function showMeta(id) {
+    return knownShows.get(id) || stored("showMeta", {})[id] || null;
+  }
+
+  function toEpisode(show, item, index) {
+    const album = albumOf(show);
+    const track = {
+      id: fileId(item),
+      name: String(item.n || "").replace(/\.([a-z0-9]{1,5})$/i, "") || "第" + (index + 1) + "首",
+      artists: album.artists,
+      album,
+      duration: 0,
+      showId: show.id,
+      description: formatSize(item.s) + (item.t ? " · " + String(item.t).slice(0, 10) : ""),
+    };
+    knownTracks.set(track.id, track);
+    return track;
+  }
+
+  function linkFor(dirCid, page) {
+    return "dir:" + dirCid + ":" + page;
+  }
+
+  function dirLinks(cid, page, hasMore) {
+    const links = [];
+    if (String(cid) !== rootCid()) {
+      const parent = parentOf(cid);
+      if (parent !== "") links.push({ title: "上一级：" + dirName(parent), page: linkFor(parent, 1) });
+    }
+    links.push({ title: "网盘根目录", page: "root" });
+    if (page > 1) links.push({ title: "上一页", page: linkFor(cid, page - 1) });
+    if (hasMore) links.push({ title: "下一页", page: linkFor(cid, page + 1) });
+    return links;
+  }
+
+  // ---------- 首页 / 浏览 ----------
+
+  async function home() {
+    const cookie = currentCookie();
+    if (!cookie) throw fail("signIn", "请先登录 115 网盘");
+    const cid = rootCid();
+    const page = await listFiles(cid, 0);
+    const folders = [];
+    const audios = [];
+    for (const item of page.items) {
+      if (isFolderItem(item)) {
+        const id = folderCidOf(item);
+        if (!id) continue;
+        rememberDir(id, item.n, cid);
+        folders.push(folderShow(id, String(item.n || "")));
+      } else if (isAudio(item.n)) {
+        audios.push(audioShow(item, cid));
+      }
+    }
+    rememberShows([...folders, ...audios]);
+    const gotAccount = stored("account", null);
+
+    return {
+      title: "115 网盘",
+      subtitle: gotAccount && gotAccount.name ? gotAccount.name + " · " + dirName(cid) : dirName(cid),
+      description:
+        "把 115 网盘当曲库：文件夹是专辑，里面的音频是曲目。音频从 115 直链播放，下载地址每次现开、缓存 20 分钟。",
+      sections: [
+        { title: "文件夹", shows: folders, empty: "这个目录下没有子文件夹" },
+        { title: "音频文件", shows: audios, empty: "这个目录下没有音频" },
+        {
+          title: "去哪里找",
+          links: [
+            { title: "浏览整个目录（" + dirName(cid) + "）", page: "root" },
+            { title: "我的订阅", page: "shows" },
+          ],
+        },
+      ],
+      account: gotAccount,
+    };
+  }
+
+  function summarize(items, parentCid, { foldersToo }) {
+    const folders = [];
+    const audios = [];
+    for (const item of items) {
+      if (isFolderItem(item)) {
+        if (!foldersToo) continue;
+        const id = folderCidOf(item);
+        if (!id) continue;
+        rememberDir(id, item.n, parentCid);
+        folders.push(folderShow(id, String(item.n || "")));
+      } else if (isAudio(item.n)) {
+        audios.push(audioShow(item, parentCid));
+      }
+    }
+    rememberShows(audios);
+    return { folders, audios };
+  }
+
+  async function dirPage(cid, pageNumber) {
+    const page = Math.max(1, Number(pageNumber) || 1);
+    const offset = (page - 1) * PAGE_SIZE;
+    const data = await listFiles(cid, offset);
+    const { folders, audios } = summarize(data.items, cid, { foldersToo: true });
+    if (page === 1 && !folders.length && !audios.length) {
+      throw fail("unavailable", dirName(cid) + " 里没有文件夹或音频文件");
+    }
+    const sections = [];
+    if (folders.length) sections.push({ title: "文件夹", shows: folders });
+    sections.push({ title: "音频文件", shows: audios, empty: "这个目录下没有音频" });
+    sections.push({ title: "返回 / 翻页", links: dirLinks(cid, page, data.hasMore) });
+    return {
+      title: dirName(cid) + (page > 1 ? " · 第 " + page + " 页" : ""),
+      subtitle: "共 " + data.count + " 项，其中音频可播",
+      sections,
+    };
+  }
+
+  async function browse({ page } = {}) {
+    const raw = String(page || "root");
+    if (raw === "root") return dirPage(rootCid(), 1);
+    const match = raw.match(/^dir:(\d+):(\d+)$/);
+    if (match) return dirPage(match[1], match[2]);
+    if (raw === "shows") return { title: "我的订阅", sections: [{ title: "我的订阅", shows: await shows() }] };
+    throw fail("unavailable", "没有这个页面：" + raw);
+  }
+
+  // ---------- 专辑 / 单曲 ----------
+
+  async function openFolder(cid, offset) {
+    const show = showMeta(folderId(cid)) || folderShow(cid);
+    const data = await listAudio(cid, Math.max(0, Number(offset) || 0));
+    const tracks = data.items.map((item, i) => toEpisode(show, item, i));
+    return { show, tracks, count: data.count, hasMore: data.hasMore };
+  }
+
+  function openFile(pickcode) {
+    const id = "f:" + pickcode;
+    const show = showMeta(id) || {
+      id,
+      name: "单曲",
+      imageUrl: "",
+      description: "115 网盘单曲",
+      category: "",
+      total: 1,
+    };
+    const name = knownTracks.get(id) ? knownTracks.get(id).name : show.name;
+    const item = { n: name, pc: pickcode, s: 0 };
+    return { show, tracks: [toEpisode(show, item, 0)], count: 1, hasMore: false };
+  }
+
+  async function album({ id } = {}) {
+    const key = String(id || "");
+    if (key.startsWith("d:")) {
+      const cid = key.slice(2);
+      if (!/^\d+$/.test(cid)) throw fail("unavailable", "文件夹编号不正确");
+      const data = await openFolder(cid, 0);
+      rememberShow(data.show);
+      return { album: albumOf(data.show), tracks: data.tracks };
+    }
+    if (key.startsWith("f:")) {
+      const data = openFile(key.slice(2));
+      rememberShow(data.show);
+      return { album: albumOf(data.show), tracks: data.tracks };
+    }
+    throw fail("unavailable", "专辑编号不正确：" + key);
+  }
+
+  async function show({ id, offset = 0 } = {}) {
+    const key = String(id || "");
+    if (key.startsWith("d:")) {
+      const cid = key.slice(2);
+      if (!/^\d+$/.test(cid)) throw fail("unavailable", "文件夹编号不正确");
+      const data = await openFolder(cid, offset);
+      rememberShow(data.show);
+      return { show: data.show, episodes: data.tracks, more: data.hasMore };
+    }
+    if (key.startsWith("f:")) {
+      const data = openFile(key.slice(2));
+      rememberShow(data.show);
+      return { show: data.show, episodes: data.tracks, more: false };
+    }
+    throw fail("unavailable", "专辑编号不正确：" + key);
+  }
+
+  async function subscribeShow({ id, on } = {}) {
+    const key = String(id || "").trim();
+    if (!key) return;
+    const ids = new Set(stored("subscribed", []));
+    if (on) {
+      ids.add(key);
+      const show = showMeta(key);
+      if (show) {
+        const data = stored("showMeta", {});
+        data[key] = show;
+        keep("showMeta", data);
+      }
+    } else ids.delete(key);
+    keep("subscribed", [...ids]);
+  }
+
+  async function shows() {
+    const ids = stored("subscribed", []).slice().reverse();
+    const list = ids.map((id) => showMeta(id)).filter(Boolean);
+    if (list.length) return list;
+    const page = await listFiles(rootCid(), 0);
+    const { folders, audios } = summarize(page.items, rootCid(), { foldersToo: true });
+    return [...folders, ...audios].slice(0, 30);
+  }
+
+  // ---------- 搜索 ----------
+
+  function localIndexMatches(term) {
+    const data = stored("showMeta", {});
+    const list = Object.values(data).filter((item) => item && item.name);
+    return list.filter((item) => item.name.toLowerCase().includes(term));
+  }
+
+  async function searchPage(keyword, pageNumber) {
+    const term = String(keyword || "").trim();
+    if (!term) throw fail("unavailable", "请先输入关键词");
+    const page = Math.max(1, Number(pageNumber) || 1);
+    let items = [];
+    let total = 0;
+    try {
+      const data = await apiGet("/files/search", {
+        aid: 1,
+        cid: rootCid(),
+        search_value: term,
+        limit: 30,
+        offset: (page - 1) * 30,
+        type: 3,
+        source: "file",
+        format: "json",
+      });
+      if (data && data.state !== false) {
+        items = (Array.isArray(data.data) ? data.data : []).filter((item) => !isFolderItem(item) && isAudio(item.n));
+        total = Number(data.count || items.length);
+      }
+    } catch (error) {
+      if (error && error.code === "signIn") throw error;
+      items = [];
+    }
+    if (!items.length && page === 1) {
+      const local = localIndexMatches(term.toLowerCase());
+      if (local.length) {
+        return {
+          title: "搜索「" + term + "」",
+          subtitle: "115 搜索没有结果，下面是看过/订阅过的本地索引",
+          sections: [{ title: "本地索引", shows: local.slice(0, 30) }],
+        };
+      }
+    }
+    return {
+      title: "搜索「" + term + "」",
+      subtitle: total ? "共 " + total + " 个结果" : "没有找到音频",
+      sections: [
+        {
+          title: "音频",
+          shows: items.map((item) => audioShow(item, rootCid())),
+          empty: "没有找到音频；115 搜索只覆盖当前根目录，换个词或把根目录设小一点试试",
+        },
+        {
+          title: "翻页",
+          links: [
+            page > 1 ? { title: "上一页", page: "search:" + encodeURIComponent(term) + ":" + (page - 1) } : null,
+            items.length >= 30 && page * 30 < Math.max(total, page * 30 + 1)
+              ? { title: "下一页", page: "search:" + encodeURIComponent(term) + ":" + (page + 1) }
+              : null,
+          ].filter(Boolean),
+        },
+      ],
+    };
+  }
+
+  async function search({ keyword, page, query, kind } = {}) {
+    const word = keyword || query || "";
+    if (kind === "tracks") return { tracks: [], more: false };
+    if (kind === "albums") {
+      const result = await searchPage(word, page);
+      return { albums: result.sections[0].shows || [], more: false };
+    }
+    return searchPage(word, page);
+  }
+
+  async function suggest({ query } = {}) {
+    const term = String(query || "").trim().toLowerCase();
+    if (!term) return [];
+    const local = localIndexMatches(term).slice(0, 10).map((item) => item.name);
+    if (local.length) return local;
+    try {
+      const data = await apiGet("/files/search", {
+        aid: 1,
+        cid: rootCid(),
+        search_value: term,
+        limit: 10,
+        offset: 0,
+        type: 3,
+        source: "file",
+        format: "json",
+      });
+      return (Array.isArray(data.data) ? data.data : [])
+        .filter((item) => !isFolderItem(item) && isAudio(item.n))
+        .slice(0, 10)
+        .map((item) => String(item.n || "").replace(/\.([a-z0-9]{1,5})$/i, ""));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // ---------- 播放 ----------
+
+  const streamCache = new Map();
+
+  async function downloadUrl(pickcode) {
+    const hit = streamCache.get(pickcode);
+    if (hit && Date.now() - hit.at < STREAM_TTL) return hit.url;
+    const data = await apiGet("/files/download", { pickcode });
+    const payload = (data && data.data) || {};
+    const url = String(payload.file_url || payload.url || "");
+    if (!data || data.state === false || !url) {
+      throw fail("unavailable", "115 没有给出下载地址：" + String((data && (data.error || data.message)) || "未知原因"));
+    }
+    streamCache.set(pickcode, { url, at: Date.now() });
+    if (streamCache.size > 60) {
+      const oldest = [...streamCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) streamCache.delete(oldest[0]);
+    }
+    return url;
+  }
+
+  async function stream({ id } = {}) {
+    const key = String(id || "");
+    if (!key.startsWith("f:")) throw fail("unavailable", "这不是 115 的文件：" + key);
+    const pickcode = key.slice(2).replace(/^\/+/, "");
+    if (!pickcode) throw fail("unavailable", "文件提取码为空");
+    const track = knownTracks.get(key);
+    const url = await downloadUrl(pickcode);
+    const path = String(url).split("?")[0].toLowerCase();
+    let type = extOf(path) || "mp3";
+    if (track) {
+      const guess = extOf(track.name);
+      if (guess && AUDIO_EXT.has(guess)) type = guess;
+    }
+    if (type === "m4b") type = "m4a";
+    return {
+      url,
+      type,
+      headers: {
+        referer: REFERER,
+        "user-agent": UA,
+      },
+    };
+  }
+
+  // ---------- 喜欢 / 历史 ----------
+
+  function like({ id, on } = {}) {
+    const key = String(id || "").trim();
+    if (!key) return;
+    const ids = new Set(stored("liked", []));
+    const data = stored("likedTracks", {});
+    if (on) {
+      ids.add(key);
+      const track = knownTracks.get(key);
+      if (track) {
+        data[key] = track;
+        keep("likedTracks", data);
+      }
+    } else ids.delete(key);
+    keep("liked", [...ids]);
+  }
+
+  function isLiked({ ids } = {}) {
+    const liked = new Set(stored("liked", []));
+    const result = {};
+    for (const id of ids || []) result[id] = liked.has(String(id).trim());
+    return result;
+  }
+
+  function liked({ offset = 0 } = {}) {
+    const ids = stored("liked", []).slice().reverse();
+    const data = stored("likedTracks", {});
+    return {
+      tracks: ids.map((id) => data[id]).filter(Boolean).slice(offset, offset + 60),
+      more: ids.length > offset + 60,
+    };
+  }
+
+  function played({ id } = {}) {
+    const key = String(id || "").trim();
+    if (!key) return;
+    const history = stored("history", []).filter((entry) => entry !== key);
+    history.push(key);
+    keep("history", history.slice(-60));
+    const track = knownTracks.get(key);
+    if (track) {
+      const data = stored("historyTracks", {});
+      data[key] = track;
+      const ids = new Set(history.slice(-60));
+      for (const old of Object.keys(data)) if (!ids.has(old)) delete data[old];
+      keep("historyTracks", data);
+    }
+  }
+
+  function recent() {
+    const ids = stored("history", []).slice().reverse();
+    const data = stored("historyTracks", {});
+    return ids.map((id) => data[id] || knownTracks.get(id)).filter(Boolean).slice(0, 20);
+  }
+
+  return {
+  home: home,
+  browse: browse,
+  album: album,
+  artist: null,
+  playlist: null,
+  playlists: null,
+  charts: null,
+  song: null,
+  search: search,
+  suggest: suggest,
+  lyrics: null,
+  stream: stream,
+  like: like,
+  isLiked: isLiked,
+  liked: liked,
+  played: played,
+  recent: recent,
+  savedAlbums: null,
+  saveAlbum: null,
+  stations: null,
+  stationNext: null,
+  setSetting: setSetting,
+  };
+})();
 /* ===== DJ024电音（dj024-music）===== */
 const SRC_dj024_music = (function () {
   const host = subHost("dj024-music");
@@ -36441,6 +37215,878 @@ const SRC_jiongzei = (function () {
   setSetting: null,
   };
 })();
+/* ===== 懒人听书（lrts）===== */
+const SRC_lrts = (function () {
+  const host = subHost("lrts");
+  // 懒人听书（lanrentingshu.com）—— MyGo Music 插件
+  //
+  // 站点是 Nuxt/Vue 单页应用，数据都在同域 /api/ 下。一本书是一个 album，
+  // 一集是一个 track；track id 里带齐取直链要用的 bookId / resId / tmeId / section，
+  // 这样应用重启后也能直接播放，不依赖内存里的映射表。
+  //
+  // 登录：不拉起站点自己的登录弹窗，直接走微信开放平台的扫码登录协议：
+  //   1. POST /api/user/thirdPartyOAuthAuthorizeUrl 拿微信 authorizeUrl；
+  //   2. 打开 authorizeUrl，从 HTML 里取 uuid，用 host.signInPrompt 显示
+  //      https://open.weixin.qq.com/connect/confirm?uuid=<uuid> 的二维码；
+  //   3. 轮询 long.open.weixin.qq.com/connect/l/qrconnect 等 wx_code；
+  //   4. 把 code 交给 /api/user/thirdPartyOAuthLogin，读响应的 Set-Cookie 存下来。
+  //
+  // 注意：播放接口未登录会回 status 485，搜索同样；分类和详情是公开的。
+
+  const SITE = {
+    base: "https://www.lanrentingshu.com",
+    name: "懒人听书",
+  };
+
+  const BASE = SITE.base;
+  const UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+  const t = (s) => (typeof host !== "undefined" && host.t ? host.t(s) : s);
+
+  class PluginError extends Error {
+    constructor(code, message) {
+      super(message);
+      this.code = code;
+    }
+  }
+  const fail = (code, message) => new PluginError(code, message);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ---------------- 登录态 ---------------- */
+
+  const COOKIE_KEY = "cookie";
+  let cookieMemo;
+  let skipSetting = false;
+
+  function cookieOf() {
+    if (cookieMemo === undefined) {
+      let stored = "";
+      try {
+        stored = typeof host !== "undefined" && host.storage ? host.storage.get(COOKIE_KEY) || "" : "";
+      } catch {
+        stored = "";
+      }
+      stored = String(stored).trim();
+      if (!stored && !skipSetting && typeof host !== "undefined" && host.setting) {
+        stored = String(host.setting("cookie") || "").trim();
+      }
+      cookieMemo = stored;
+    }
+    return cookieMemo;
+  }
+
+  function saveCookie(cookie) {
+    cookieMemo = String(cookie || "").trim();
+    skipSetting = false;
+    if (!cookieMemo) return;
+    try {
+      if (typeof host !== "undefined" && host.storage) host.storage.set(COOKIE_KEY, cookieMemo);
+    } catch {
+      // 存不下就只留着本次会话的
+    }
+  }
+
+  function clearCookie() {
+    cookieMemo = "";
+    try {
+      if (typeof host !== "undefined" && host.storage) host.storage.remove(COOKIE_KEY);
+    } catch {
+      // 本来就没有
+    }
+  }
+
+  /* ---------------- JSON / 请求 ---------------- */
+
+  // 章节 id、tmeId 有十六七位，超过 Number 安全范围；先把长整数包成字符串再解析。
+  function parseJson(text) {
+    const fixed = String(text).replace(
+      /("(?:id|sectionId|bookId|tmeId|entityId|baseEntityId|albumId|ablumnId|userId|resId)"\s*:\s*)(\d{16,})/g,
+      '$1"$2"'
+    );
+    try {
+      return JSON.parse(fixed);
+    } catch {
+      return JSON.parse(String(text));
+    }
+  }
+
+  function buildUrl(path, params = {}) {
+    const url = new URL(path.startsWith("http") ? path : BASE + path);
+    for (const [k, v] of Object.entries(params || {})) {
+      if (v === undefined || v === null || v === "") continue;
+      url.searchParams.set(k, String(v));
+    }
+    return url.toString();
+  }
+
+  async function request(path, opts = {}) {
+    const method = String(opts.method || "GET").toUpperCase();
+    const url = buildUrl(path, opts.params || {});
+    const headers = {
+      "user-agent": UA,
+      accept: "application/json, text/plain, */*",
+      referer: BASE + "/",
+      origin: BASE,
+    };
+    if (opts.body !== undefined) headers["content-type"] = "application/json;charset=UTF-8";
+    const cookie = opts.cookie !== undefined ? String(opts.cookie || "") : cookieOf();
+    if (cookie) headers.cookie = cookie;
+
+    let res;
+    try {
+      res = await fetch(url, {
+        method,
+        headers,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        redirect: opts.redirect || "follow",
+      });
+    } catch (e) {
+      const detail = e && (e.message || (e.cause && e.cause.message) || String(e));
+      throw fail("network", t("连不上懒人听书") + (detail ? `（${detail}）` : ""));
+    }
+
+    let text = "";
+    try {
+      text = await res.text();
+    } catch {
+      text = "";
+    }
+    let body = null;
+    if (text) {
+      try {
+        body = parseJson(text);
+      } catch {
+        body = null;
+      }
+    }
+    return { res, text, body };
+  }
+
+  async function api(path, params = {}, opts = {}) {
+    const { res, body } = await request(path, { ...opts, params });
+    const status = body && (body.status !== undefined ? Number(body.status) : body.apiStatus !== undefined ? Number(body.apiStatus) : 0);
+    const msg = (body && body.msg) || "";
+
+    if (res.status === 401) throw fail("signIn", t("需要登录，请在账号里用微信扫码登录"));
+    if (!res.ok) throw fail("http", t("站点返回了 ") + res.status);
+    if (!body) throw fail("http", t("站点返回的不是能读的数据"));
+
+    if (status === 9999 || status === 485) {
+      throw fail("signIn", msg || t("你好，需要登录才能继续使用此功能"));
+    }
+    if (status !== 0 && String(body.status) !== "success") {
+      throw fail("unavailable", msg || t("站点没给数据"));
+    }
+    return body.data !== undefined && body.data !== null ? body.data : body;
+  }
+
+  /* ---------------- 字段映射 ---------------- */
+
+  function namesOf(value) {
+    if (!value) return [];
+    if (Array.isArray(value)) {
+      return value
+        .map((x) => (typeof x === "string" ? x : x && (x.nickName || x.name)))
+        .filter(Boolean)
+        .map((name) => ({ name: String(name) }));
+    }
+    return String(value)
+      .split(/[，,、/]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((name) => ({ name }));
+  }
+
+  function hoursText(seconds) {
+    const n = Number(seconds);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const h = Math.floor(n / 3600);
+    const m = Math.round((n % 3600) / 60);
+    if (h <= 0) return `${m} ${t("分钟")}`;
+    return m ? `${h} ${t("小时")} ${m} ${t("分钟")}` : `${h} ${t("小时")}`;
+  }
+
+  function albumOf(book) {
+    if (!book) return null;
+    const id = book.entityId || book.baseEntityId || book.id || book.bookId;
+    if (!id) return null;
+    const name = book.realName || book.name || book.bookName || book.shortName || `${t("书籍")} ${id}`;
+    const imageUrl = book.bestCover || book.cover || book.coverLarge || book.imageUrl || undefined;
+    const artists = namesOf(book.announcer || book.authors || book.users || book.author);
+    const parts = [];
+    if (book.type || book.typeName) parts.push(book.type || book.typeName);
+    if (book.sections) parts.push(`${book.sections} ${t("集")}`);
+    if (book.length) parts.push(`${t("共")} ${hoursText(book.length)}`);
+    if (book.score) parts.push(`${t("评分")} ${book.score}`);
+    if (book.listpos) parts.push(`${t("上次收听到第")} ${book.listpos} ${t("集")}`);
+    if (book.recReason || book.shortRecReason) parts.push(book.recReason || book.shortRecReason);
+    const description = parts.filter(Boolean).join(" · ") || undefined;
+    return {
+      id: String(id),
+      name: String(name),
+      imageUrl,
+      artists: artists.length ? artists : [{ name: t("懒人听书") }],
+      description,
+      notes: book.desc || book.description || undefined,
+    };
+  }
+
+  function albumOfMany(list) {
+    return (Array.isArray(list) ? list : []).map(albumOf).filter(Boolean);
+  }
+
+  /* ---------------- 首页 ---------------- */
+
+  const CATEGORIES = [
+    ["1", "有声小说"],
+    ["3", "相声评书"],
+    ["4", "曲艺戏曲"],
+    ["6", "儿童"],
+    ["78", "文学"],
+    ["79", "成功"],
+    ["80", "人文"],
+    ["1019", "生活"],
+    ["3085", "财经"],
+    ["3086", "健康"],
+    ["9049", "历史"],
+  ];
+
+  const RANKS = [
+    { key: "hot", name: "热播榜", rankId: 75, desc: "根据每日完播量综合排序" },
+    { key: "new", name: "新书榜", rankId: 738, desc: "根据新书完播量综合排序" },
+    { key: "search", name: "热搜榜", rankId: 77, desc: "根据近期搜索次数综合排序" },
+    { key: "good", name: "好评榜", rankId: 76, desc: "根据近期评论率综合排序" },
+    { key: "collect", name: "收藏榜", rankId: 14479, desc: "根据收藏数与收藏涨幅综合排序" },
+    { key: "finish", name: "完结榜", rankId: 739, desc: "根据完结内容完播综合排序" },
+    { key: "free", name: "免费榜", rankId: 14481, desc: "根据免费用户完播综合排序" },
+    { key: "vip", name: "会员榜", rankId: 740, desc: "根据会员用户完播综合排序" },
+  ];
+
+  function deviceId() {
+    return String(Math.floor(10000000000 + Math.random() * 89999999999));
+  }
+
+  async function home() {
+    const data = await api("/api/home/webHomePage", { deviceId: deviceId() }).catch(() => null);
+    const list = (data && data.recommendEntityList) || [];
+    const albums = list.map((item) => albumOf(item.bookAlbum || item.book || item)).filter(Boolean);
+
+    const sections = [];
+    if (albums.length) sections.push({ title: t("为你推荐"), albums });
+    sections.push({
+      title: t("分类"),
+      links: CATEGORIES.map(([id, name]) => ({ title: t(name), page: `cat:${id}` })),
+    });
+    return { title: SITE.name, sections };
+  }
+
+  /* ---------------- 分类 ---------------- */
+
+  const PAGE_SIZE = 20;
+
+  async function booksOfIds(ids) {
+    if (!ids.length) return [];
+    const raw = JSON.stringify(ids);
+    const data = await api("/api/category/getResourceList", {
+      entityType: 0,
+      entityId: 0,
+      pageNum: 0,
+      dsize: PAGE_SIZE,
+      labelIds: "",
+      showFilters: 0,
+      bookIds: raw,
+    });
+    return albumOfMany((data && (data.books || data.list)) || []);
+  }
+
+  async function categoryPage(catId, page = 1) {
+    const cat = CATEGORIES.find(([id]) => String(id) === String(catId));
+    const pageNum = Math.max(1, Number(page) || 1);
+    const data = await api("/api/category/getResourceList", {
+      entityType: 1,
+      entityId: catId,
+      pageNum,
+      dsize: PAGE_SIZE,
+      labelIds: 10001,
+      showFilters: 0,
+    });
+    const ids = (data && data.bookIds) || [];
+    const first = ids.slice(0, PAGE_SIZE);
+    const albums = await booksOfIds(first).catch(async () => {
+      // 批量接口偶尔抽风，退化成逐本取详情（最多 20 次，仍比整页空白好）。
+      const results = await Promise.all(
+        first.map((id) =>
+          api("/api/book/detail", { id, type: 1 })
+            .then((d) => albumOf(d && d.detail))
+            .catch(() => null)
+        )
+      );
+      return results.filter(Boolean);
+    });
+    const total = Number(data && data.bookCount) || 0;
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+    return {
+      title: t(cat ? cat[1] : "分类"),
+      subtitle: [`${pageNum}/${pages}`, total ? `${total} ${t("本")}` : ""].filter(Boolean).join(" · "),
+      sections: [
+        {
+          title: t(cat ? cat[1] : "分类"),
+          albums,
+          morePage: pageNum < pages ? `cat:${catId}:${pageNum + 1}` : undefined,
+        },
+      ],
+    };
+  }
+
+  function requireLogin(message) {
+    if (!cookieOf()) throw fail("signIn", message);
+  }
+
+  async function rankPage(key) {
+    const rank = RANKS.find((item) => item.key === key);
+    if (!rank) throw fail("notfound", t("没有这个榜单"));
+    const data = await api("/api/ranking/resList", {
+      rankId: rank.rankId,
+      rangeType: 0,
+      pageSize: 100,
+    });
+    const list = (data && data.list) || [];
+    const albums = list
+      .map((item, index) => {
+        const album = albumOf(item);
+        if (!album) return null;
+        return {
+          ...album,
+          description: [`No.${index + 1}`, album.description].filter(Boolean).join(" · "),
+        };
+      })
+      .filter(Boolean);
+    return {
+      title: t(rank.name),
+      subtitle: t(rank.desc),
+      sections: [
+        {
+          title: t(rank.name),
+          albums,
+          empty: albums.length ? undefined : t("这个榜单暂时没有内容"),
+        },
+      ],
+    };
+  }
+
+  async function collectionPage() {
+    requireLogin(t("收藏要登录才看得到，请在账号里用微信扫码登录"));
+    const data = await api(
+      "/api/collection/getCollectionBooks",
+      {},
+      { method: "POST", body: { ids: "0" } }
+    );
+    const list =
+      (data && (data.list || data.books)) ||
+      (Array.isArray(data) ? data : []);
+    // 节目/专辑暂未接入详情，收藏里先只展示书籍，避免点进去取不到目录。
+    const albums = albumOfMany(list.filter((item) => Number(item.entityType) !== 2));
+    return {
+      title: t("我的收藏"),
+      subtitle: albums.length ? `${albums.length} ${t("本")}` : undefined,
+      sections: [
+        {
+          title: t("我的收藏"),
+          albums,
+          empty: albums.length ? undefined : t("还没有收藏，去首页收藏一本"),
+        },
+      ],
+    };
+  }
+
+  async function recentPage() {
+    requireLogin(t("收听记录要登录才看得到，请在账号里用微信扫码登录"));
+    const data = await api("/api/collection/getRecentListenBooks", { srcType: 101 });
+    const list =
+      (data && (data.list || (data.data && data.data.list))) ||
+      (Array.isArray(data) ? data : []);
+    const albums = albumOfMany(list.filter((item) => Number(item.entityType) !== 2));
+    return {
+      title: t("收听记录"),
+      subtitle: albums.length ? `${albums.length} ${t("本")}` : undefined,
+      sections: [
+        {
+          title: t("收听记录"),
+          albums,
+          empty: albums.length ? undefined : t("还没有收听记录，先去首页听一本"),
+        },
+      ],
+    };
+  }
+
+  async function browse({ page }) {
+    const p = String(page || "home").trim();
+
+    if (p === "cats" || p === "categories") {
+      return {
+        title: t("分类"),
+        sections: [
+          {
+            title: t("全部分类"),
+            links: CATEGORIES.map(([id, name]) => ({ title: t(name), page: `cat:${id}` })),
+          },
+        ],
+      };
+    }
+
+    if (p === "rank" || p === "ranking") {
+      return {
+        title: t("排行榜"),
+        sections: [
+          {
+            title: t("排行榜"),
+            links: RANKS.map((rank) => ({ title: t(rank.name), page: `rank:${rank.key}` })),
+          },
+        ],
+      };
+    }
+
+    const rank = /^rank:([a-z]+)$/.exec(p);
+    if (rank) return rankPage(rank[1]);
+
+    if (p === "collect" || p === "favorites") return collectionPage();
+    if (p === "listen" || p === "history") return recentPage();
+
+    const cat = /^cat:(\d+)(?::(\d+))?$/.exec(p);
+    if (cat) return categoryPage(cat[1], Number(cat[2] || 1));
+
+    if (p === "home") return home();
+    throw fail("notfound", t("没有这个页面"));
+  }
+
+  /* ---------------- 书籍详情 ---------------- */
+
+  async function chapterPage(bookId, page) {
+    // 这个接口的后端缓存有点飘：同一页会间歇回 500 Server Internal Error，
+    // 换 isUp（0/2 两套缓存）再试通常就正常了。
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        const data = await api("/api/book/resource", {
+          bookId,
+          pageNum: page,
+          pageSize: 50,
+          sortType: 0,
+          isUp: attempt % 2 ? 2 : 0,
+        });
+        if (data && Array.isArray(data.list)) return data;
+      } catch (e) {
+        if (e && e.code === "signIn") throw e;
+      }
+      await sleep(500 + attempt * 250);
+    }
+    return null;
+  }
+
+  async function chaptersOf(bookId, total) {
+    const out = [];
+    const seen = new Set();
+    const missing = [];
+    let sections = Number(total) || 0;
+    let maxPages = sections ? Math.min(80, Math.ceil(sections / 50)) : 40;
+    let page = 1;
+
+    const take = (data) => {
+      sections = Number(data.sections) || sections;
+      if (sections) maxPages = Math.min(80, Math.ceil(sections / 50));
+      for (const chapter of data.list || []) {
+        const key = String(chapter.sectionId || chapter.id || chapter.section);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(chapter);
+      }
+    };
+
+    while (page <= maxPages) {
+      const data = await chapterPage(bookId, page);
+      if (data) take(data);
+      else missing.push(page);
+      page += 1;
+    }
+
+    // 第一遍没拿到的页，等一会儿再从两套缓存各补一轮；补不齐也不阻塞已拿到的目录。
+    for (let round = 0; round < 2 && missing.length && (sections ? out.length < sections : true); round += 1) {
+      await sleep(1200);
+      for (let i = missing.length - 1; i >= 0; i -= 1) {
+        const data = await chapterPage(bookId, missing[i]);
+        if (!data) continue;
+        take(data);
+        missing.splice(i, 1);
+      }
+    }
+
+    out.sort((a, b) => Number(a.section || 0) - Number(b.section || 0));
+    return out;
+  }
+
+  function trackOf(bookId, chapter) {
+    const resId = chapter.sectionId || chapter.id;
+    const trackId = chapter.tmeId || chapter.id;
+    const section = chapter.section || 0;
+    return {
+      // b:bookId:resId:tmeId:section —— stream 只拿 id，所以把直链参数都塞进来。
+      id: `b:${bookId}:${resId}:${trackId}:${section}`,
+      name: chapter.name || `${t("第")} ${section} ${t("集")}`,
+      artists: [],
+      album: { id: String(bookId) },
+      duration: Number(chapter.length) > 0 ? Math.round(Number(chapter.length) * 1000) : 0,
+      url: `${BASE}/book/${bookId}`,
+    };
+  }
+
+  async function album({ id }) {
+    const raw = String(id || "").replace(/^b:/, "").replace(/^a:/, "");
+    if (!/^\d+$/.test(raw)) throw fail("notfound", t("这本书不存在"));
+
+    const detail = await api("/api/book/detail", { id: raw, type: 1 });
+    const book = detail && detail.detail;
+    if (!book) throw fail("notfound", t("这本书不存在"));
+
+    const albumInfo = albumOf(book);
+    const chapters = await chaptersOf(raw, book.sections);
+    if (!chapters.length) throw fail("unavailable", t("这本书还没有上线的章节"));
+
+    const tracks = chapters.map((chapter) => {
+      const track = trackOf(raw, chapter);
+      track.artists = albumInfo.artists;
+      track.album = { id: albumInfo.id, name: albumInfo.name, imageUrl: albumInfo.imageUrl, artists: albumInfo.artists };
+      return track;
+    });
+    return { album: albumInfo, tracks };
+  }
+
+  /* ---------------- 播放 ---------------- */
+
+  async function stream({ id }) {
+    const raw = String(id || "").trim();
+    const parts = raw.split(":");
+    if (parts[0] !== "b" || parts.length < 5) throw fail("notfound", t("这一集不存在"));
+    const [, bookId, resId, trackId, section] = parts;
+    if (!/^\d+$/.test(bookId) || !/^\d+$/.test(resId)) throw fail("notfound", t("这一集不存在"));
+    if (!cookieOf()) throw fail("signIn", t("这一集要登录才能听，请在账号里用微信扫码登录"));
+
+    const data = await api("/api/gateway/getListenPath", {
+      entityType: 1,
+      entityId: bookId,
+      trackId,
+      section,
+      resId,
+      opType: 0,
+      quality: 1,
+    });
+    const url = String(
+      (data && (data.path || data.listenPath || data.playUrl || data.url || data.audioUrl)) || ""
+    ).trim();
+    if (!url) throw fail("unavailable", t("这一集没有可播放的地址"));
+
+    const ext = (url.match(/\.(m4a|mp3|aac|flac|m4b|ogg|wav)(?:\?|$)/i) || [])[1] || "";
+    const headers = { "user-agent": UA, referer: BASE + "/" };
+    // 有些直链会校验登录态；带上 Cookie 比不带稳，CDN 不认也不会因此报错。
+    if (cookieOf()) headers.cookie = cookieOf();
+    return { url, type: ext ? ext.toLowerCase() : "mp3", headers };
+  }
+
+  /* ---------------- 搜索 ---------------- */
+
+  function searchAlbums(body) {
+    const data = (body && (body.data !== undefined && body.data !== null ? body.data : body)) || {};
+    const list =
+      data.bookAlbums ||
+      data.books ||
+      data.list ||
+      data.albums ||
+      (data.modules && data.modules.bookAlbum && data.modules.bookAlbum.bookAlbums) ||
+      [];
+    return Array.isArray(list) ? list : [];
+  }
+
+  async function search({ query, kind, offset }) {
+    const q = String(query || "").trim();
+    if (!q) return { albums: [], more: false };
+    if (kind && kind !== "albums") return { [kind]: [], more: false };
+    if (!cookieOf()) throw fail("signIn", t("搜索要登录，请在账号里用微信扫码登录"));
+
+    const pageNum = Math.floor(Number(offset || 0) / PAGE_SIZE) + 1;
+    let list = [];
+    try {
+      const data = await api("/api/search/searchBookAlbum", {
+        keyword: q,
+        searchId: "",
+        sort: 1,
+        pageNum,
+        pageSize: PAGE_SIZE,
+        referId: "",
+      });
+      list = searchAlbums(data);
+    } catch (e) {
+      if (e && (e.code === "signIn" || e.code === "network")) throw e;
+      list = [];
+    }
+
+    // searchBookAlbum 偶尔只认带 searchId 的翻页参数；第一页退回站点的综合搜索。
+    if (!list.length && pageNum === 1) {
+      try {
+        const data = await api("/api/search/searchAll", { keyword: q, pageId: "g1" });
+        list = searchAlbums(data);
+      } catch (e) {
+        if (e && (e.code === "signIn" || e.code === "network")) throw e;
+      }
+    }
+
+    const albums = list
+      .map((item) => albumOf(item.bookAlbum || item))
+      .filter(Boolean);
+    return { albums, more: list.length >= PAGE_SIZE };
+  }
+
+  /* ---------------- 微信扫码登录 ---------------- */
+
+  function cookiePairs(res) {
+    let arr = [];
+    try {
+      if (res.headers && typeof res.headers.getSetCookie === "function") {
+        arr = res.headers.getSetCookie() || [];
+      }
+    } catch {
+      arr = [];
+    }
+    if (!arr.length) {
+      const raw = res.headers && res.headers.get ? res.headers.get("set-cookie") || "" : "";
+      if (raw) {
+        // Expires 里有逗号，按“逗号后面紧跟 name=”来拆，避免把一条 Cookie 拆碎。
+        arr = String(raw).split(/,(?=\s*[A-Za-z0-9_.-]+=)/);
+      }
+    }
+    return arr
+      .map((line) => String(line).split(";")[0].trim())
+      .filter((pair) => /^[^=]+=[^=;]*$/.test(pair));
+  }
+
+  function mergeCookies(base, extra) {
+    const map = new Map();
+    for (const part of String(base || "").split(";")) {
+      const pair = part.trim();
+      if (!pair) continue;
+      const eq = pair.indexOf("=");
+      if (eq > 0) map.set(pair.slice(0, eq), pair.slice(eq + 1));
+    }
+    for (const pair of extra) {
+      const eq = pair.indexOf("=");
+      if (eq > 0) map.set(pair.slice(0, eq), pair.slice(eq + 1));
+    }
+    return [...map.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+  }
+
+  function meOf(data) {
+    const root = (data && (data.userInfo || data.user)) || data || {};
+    const name = root.nickName || root.nickname || root.userName || root.name || "";
+    const imageUrl =
+      root.cover || root.avatar || root.headImg || root.portrait || root.headUrl || undefined;
+    const id = root.userId || root.userid || root.id || "me";
+    return {
+      id: String(id),
+      name: String(name || t("懒人听书账号")),
+      imageUrl,
+    };
+  }
+
+  async function meOfCookie(cookie) {
+    if (!cookie) return null;
+    try {
+      const data = await api("/api/user/getUserInfo", {}, { cookie });
+      return meOf(data);
+    } catch (e) {
+      if (e && (e.code === "signIn" || e.code === "http")) return null;
+      throw e;
+    }
+  }
+
+  async function wxPoll(uuid, qr) {
+    let last = "";
+    const deadline = Date.now() + 5 * 60 * 1000;
+    let scanned = false;
+
+    while (Date.now() < deadline) {
+      const url =
+        `https://long.open.weixin.qq.com/connect/l/qrconnect?uuid=${encodeURIComponent(uuid)}` +
+        (last ? `&last=${encodeURIComponent(last)}` : "") +
+        `&_=${Date.now()}`;
+      let text = "";
+      try {
+        const res = await fetch(url, {
+          headers: {
+            "user-agent": UA,
+            referer: "https://open.weixin.qq.com/",
+            accept: "*/*",
+          },
+          redirect: "follow",
+        });
+        text = await res.text();
+      } catch {
+        await sleep(1500);
+        continue;
+      }
+
+      const errcode = Number((text.match(/wx_errcode\s*=\s*(\d+)/) || [])[1]);
+      const code = (text.match(/wx_code\s*=\s*['"]([^'"]*)['"]/) || [])[1] || "";
+
+      if (errcode === 405 && code) return code;
+      if (errcode === 404) {
+        last = "404";
+        if (!scanned) {
+          scanned = true;
+          host.signInPrompt({
+            qr,
+            text: t("已扫描，请在微信里点“确认登录”"),
+          });
+        }
+        continue;
+      }
+      if (errcode === 403) throw fail("signIn", t("微信里取消了登录，请重新扫码"));
+      if (errcode === 402) throw fail("signIn", t("二维码已过期，请重新扫码"));
+      if (errcode === 500) throw fail("signIn", t("微信登录失败，请稍后再试"));
+      // 408：还没扫，继续等。长轮询本身约 15 秒才回，这里只补一点间隔。
+      last = "";
+      await sleep(800);
+    }
+    throw fail("signIn", t("等太久没扫，请重新点登录"));
+  }
+
+  async function wechatLogin() {
+    if (typeof host === "undefined" || !host.signInPrompt) {
+      throw fail("setup", t("当前应用不支持应用内扫码，请升级 MyGo Music"));
+    }
+
+    const authData = await api(
+      "/api/user/thirdPartyOAuthAuthorizeUrl",
+      {},
+      {
+        method: "POST",
+        body: { scene: "web", thirdType: 3, backUrl: BASE + "/" },
+      }
+    );
+    const authorizeUrl = String((authData && (authData.authorizeUrl || authData.url)) || "");
+    if (!authorizeUrl) throw fail("signIn", t("站点没给微信登录地址"));
+
+    let html = "";
+    try {
+      const res = await fetch(authorizeUrl, {
+        headers: {
+          "user-agent": UA,
+          referer: BASE + "/",
+          accept: "text/html,application/xhtml+xml",
+        },
+        redirect: "follow",
+      });
+      html = await res.text();
+    } catch (e) {
+      throw fail("network", t("打开微信登录页失败") + `（${e.message || e}）`);
+    }
+
+    const uuid = (html.match(/uuid=([A-Za-z0-9_-]{10,})/) || [])[1] || "";
+    if (!uuid) throw fail("signIn", t("微信登录页里没找到二维码参数"));
+
+    const qr = `https://open.weixin.qq.com/connect/confirm?uuid=${uuid}`;
+    host.signInPrompt({
+      qr,
+      text: t("用微信扫一扫，扫完在手机里点“确认登录”"),
+    });
+
+    const code = await wxPoll(uuid, qr);
+    if (!code) throw fail("signIn", t("微信没有返回授权码，请重试"));
+
+    const { res, body } = await request("/api/user/thirdPartyOAuthLogin", {
+      method: "POST",
+      body: { scene: "web", thirdType: 3, code },
+    });
+    const status = body && (body.status !== undefined ? Number(body.status) : 0);
+    if (status === 9999 || status === 485) {
+      throw fail("signIn", (body && body.msg) || t("站点没认这次微信登录，请重试"));
+    }
+    if (!res.ok) throw fail("http", t("站点返回了 ") + res.status);
+
+    let cookie = mergeCookies("", cookiePairs(res));
+    // 少数情况下服务端不种 Cookie，而是把 token 放在响应体里。
+    if (!cookie && body && body.data) {
+      const token = body.data.token || body.data.accessToken || body.data.sessionId;
+      if (token) cookie = `token=${token}`;
+    }
+    if (!cookie) throw fail("signIn", t("登录成功了，但站点没有下发 Cookie，请再试一次"));
+
+    const me = await meOfCookie(cookie);
+    if (!me) throw fail("signIn", t("扫码完成了但站点没认这个登录，请再试一次"));
+
+    saveCookie(cookie);
+    host.signInPrompt({ text: t("登录成功") });
+    return me;
+  }
+
+  async function signIn() {
+    const existing = cookieOf();
+    if (existing) {
+      const me = await meOfCookie(existing);
+      if (me) {
+        saveCookie(existing);
+        return me;
+      }
+      clearCookie();
+      skipSetting = true;
+    }
+    return wechatLogin();
+  }
+
+  async function account() {
+    const cookie = cookieOf();
+    if (!cookie) return null;
+    const me = await meOfCookie(cookie);
+    if (!me) {
+      clearCookie();
+      return null;
+    }
+    saveCookie(cookie);
+    return me;
+  }
+
+  function signOut() {
+    const cookie = cookieOf();
+    if (cookie) {
+      request("/api/user/logout", { cookie }).catch(() => null);
+    }
+    clearCookie();
+    skipSetting = true;
+  }
+
+  return {
+  home: home,
+  browse: browse,
+  album: album,
+  artist: null,
+  playlist: null,
+  playlists: null,
+  charts: null,
+  song: null,
+  search: search,
+  suggest: null,
+  lyrics: null,
+  stream: stream,
+  like: null,
+  isLiked: null,
+  liked: null,
+  played: null,
+  recent: null,
+  savedAlbums: null,
+  saveAlbum: null,
+  stations: null,
+  stationNext: null,
+  setSetting: null,
+  };
+})();
 /* ===== 单田芳评书网（pingshu5）===== */
 const SRC_pingshu5 = (function () {
   const host = subHost("pingshu5");
@@ -37920,6 +39566,7 @@ const SRC_LIST = [
   { id: "24bit", name: "24bit无损音乐", cat: "音乐", description: "", mod: SRC_24bit },
   { id: "mvbox-plugin", name: "MvBox点歌台", cat: "音乐", description: "MvBox点歌台（space.mvbox.cn）的可播放曲库：1654 首原创/伴奏，按 73 位歌手分组，支持搜索与 CDN 直链播放。", mod: SRC_mvbox_plugin },
   { id: "bqqq-music", name: "轻轻音乐网", cat: "音乐", description: "轻轻音乐网（www.bqqq.cc）的 MP3 在线试听：网易云热搜歌曲、五个歌曲榜单、首页新歌速递、歌词与直接播放。", mod: SRC_bqqq_music },
+  { id: "pan115", name: "115网盘", cat: "音乐", description: "把 115 网盘当曲库：文件夹是专辑，音频文件是曲目；网页扫码登录，目录浏览，115 直链播放。", mod: SRC_pan115 },
   { id: "dj024-music", name: "DJ024电音", cat: "DJ音乐", description: "沈阳DJ024电音传媒（www.dj024.com）的DJ舞曲、串烧与现场，带独家试听。", mod: SRC_dj024_music },
   { id: "36dj-music", name: "36DJ舞曲", cat: "DJ音乐", description: "36DJ舞曲网（www.36dj.com）的DJ舞曲、串烧与车载大碟，含中文、英文、慢摇分类与人气榜。", mod: SRC_36dj_music },
   { id: "vvdj-music", name: "清风DJ音乐网", cat: "DJ音乐", description: "清风DJ音乐网（www.vvdj.com）的DJ舞曲、串烧、慢歌连版、华语/外语Remix，带歌单、榜单和制作人主页，m4a 可拖动播放。", mod: SRC_vvdj_music },
@@ -37952,6 +39599,7 @@ const SRC_LIST = [
   { id: "tsba", name: "听书吧", cat: "听书", description: "", mod: SRC_tsba },
   { id: "tongdianhua", name: "好看听书网", cat: "听书", description: "", mod: SRC_tongdianhua },
   { id: "jiongzei", name: "囧贼听书", cat: "听书", description: "", mod: SRC_jiongzei },
+  { id: "lrts", name: "懒人听书", cat: "听书", description: "", mod: SRC_lrts },
   { id: "pingshu5", name: "单田芳评书网", cat: "评书", description: "", mod: SRC_pingshu5 },
   { id: "qmtsw", name: "我听评书网", cat: "评书", description: "我听评书网（qmtsw.com）的评书分类、搜索、专辑章节与在线播放。", mod: SRC_qmtsw },
   { id: "nvcmg", name: "玫瑰听书网", cat: "音乐", description: "", mod: SRC_nvcmg },

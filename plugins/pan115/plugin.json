@@ -1,0 +1,67 @@
+{
+  "id": "pan115",
+  "name": "115网盘",
+  "description": "把 115 网盘当曲库：文件夹是专辑，音频文件是曲目；网页扫码登录，目录浏览，115 直链播放。",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "icon": "icon.png",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "115.com",
+      "www.115.com",
+      "webapi.115.com",
+      "*.115.com",
+      "*.115cdn.com",
+      "*.115.com.cn"
+    ]
+  },
+  "requestHeaders": [
+    {
+      "hosts": [
+        "*.115.com",
+        "115.com"
+      ],
+      "kinds": [
+        "audio",
+        "image"
+      ],
+      "headers": {
+        "cookie": "{storage:authCookie}",
+        "referer": "https://115.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    }
+  ],
+  "search": true,
+  "navigation": [
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "我的网盘",
+      "page": "root",
+      "icon": "album"
+    },
+    {
+      "builtin": "shows",
+      "title": "我的订阅",
+      "icon": "podcast"
+    }
+  ],
+  "settings": [
+    {
+      "key": "cookie",
+      "label": "115 Cookie",
+      "type": "password",
+      "help": "留空即可用「登录 115 网盘」扫码；也可以浏览器登录 115.com 后，从开发者工具复制整段 Cookie 头粘进来（需要含 UID、CID、SEID）。"
+    },
+    {
+      "key": "rootCid",
+      "label": "根目录 CID",
+      "help": "只在这个文件夹里找专辑和音频，留空或填 0 表示网盘根目录。在 115 网页版进入文件夹，地址栏 cid= 后面那串数字就是。",
+      "link": "https://115.com/?ct=file&ac=space"
+    }
+  ]
+}
