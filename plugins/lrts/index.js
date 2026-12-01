@@ -189,9 +189,9 @@ function hoursText(seconds) {
 
 function albumOf(book) {
   if (!book) return null;
-  const id = book.entityId || book.baseEntityId || book.id;
+  const id = book.entityId || book.baseEntityId || book.id || book.bookId;
   if (!id) return null;
-  const name = book.realName || book.name || book.bookName || `${t("书籍")} ${id}`;
+  const name = book.realName || book.name || book.bookName || book.shortName || `${t("书籍")} ${id}`;
   const imageUrl = book.bestCover || book.cover || book.coverLarge || book.imageUrl || undefined;
   const artists = namesOf(book.announcer || book.authors || book.users || book.author);
   const parts = [];
@@ -199,6 +199,7 @@ function albumOf(book) {
   if (book.sections) parts.push(`${book.sections} ${t("集")}`);
   if (book.length) parts.push(`${t("共")} ${hoursText(book.length)}`);
   if (book.score) parts.push(`${t("评分")} ${book.score}`);
+  if (book.listpos) parts.push(`${t("上次收听到第")} ${book.listpos} ${t("集")}`);
   if (book.recReason || book.shortRecReason) parts.push(book.recReason || book.shortRecReason);
   const description = parts.filter(Boolean).join(" · ") || undefined;
   return {
@@ -308,6 +309,55 @@ async function categoryPage(catId, page = 1) {
   };
 }
 
+function requireLogin(message) {
+  if (!cookieOf()) throw fail("signIn", message);
+}
+
+async function collectionPage() {
+  requireLogin(t("收藏要登录才看得到，请在账号里用微信扫码登录"));
+  const data = await api(
+    "/api/collection/getCollectionBooks",
+    {},
+    { method: "POST", body: { ids: "0" } }
+  );
+  const list =
+    (data && (data.list || data.books)) ||
+    (Array.isArray(data) ? data : []);
+  // 节目/专辑暂未接入详情，收藏里先只展示书籍，避免点进去取不到目录。
+  const albums = albumOfMany(list.filter((item) => Number(item.entityType) !== 2));
+  return {
+    title: t("我的收藏"),
+    subtitle: albums.length ? `${albums.length} ${t("本")}` : undefined,
+    sections: [
+      {
+        title: t("我的收藏"),
+        albums,
+        empty: albums.length ? undefined : t("还没有收藏，去首页收藏一本"),
+      },
+    ],
+  };
+}
+
+async function recentPage() {
+  requireLogin(t("收听记录要登录才看得到，请在账号里用微信扫码登录"));
+  const data = await api("/api/collection/getRecentListenBooks", { srcType: 101 });
+  const list =
+    (data && (data.list || (data.data && data.data.list))) ||
+    (Array.isArray(data) ? data : []);
+  const albums = albumOfMany(list.filter((item) => Number(item.entityType) !== 2));
+  return {
+    title: t("收听记录"),
+    subtitle: albums.length ? `${albums.length} ${t("本")}` : undefined,
+    sections: [
+      {
+        title: t("收听记录"),
+        albums,
+        empty: albums.length ? undefined : t("还没有收听记录，先去首页听一本"),
+      },
+    ],
+  };
+}
+
 export async function browse({ page }) {
   const p = String(page || "home").trim();
 
@@ -322,6 +372,9 @@ export async function browse({ page }) {
       ],
     };
   }
+
+  if (p === "collect" || p === "favorites") return collectionPage();
+  if (p === "listen" || p === "history") return recentPage();
 
   const cat = /^cat:(\d+)(?::(\d+))?$/.exec(p);
   if (cat) return categoryPage(cat[1], Number(cat[2] || 1));

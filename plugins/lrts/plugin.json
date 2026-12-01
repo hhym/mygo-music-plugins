@@ -1,7 +1,7 @@
 {
   "id": "lrts",
   "name": "懒人听书",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
@@ -30,7 +30,8 @@
   "navigation": [
     { "builtin": "home" },
     { "title": "分类", "page": "cats", "icon": "playlist" },
-    { "builtin": "liked", "title": "喜欢" }
+    { "title": "收听记录", "page": "listen", "icon": "playlist" },
+    { "title": "我的收藏", "page": "collect", "icon": "star" }
   ],
   "requestHeaders": [
     {
