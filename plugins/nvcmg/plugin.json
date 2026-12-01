@@ -1,0 +1,103 @@
+{
+  "id": "nvcmg",
+  "name": "玫瑰听书网",
+  "version": "1.0.2",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "icon": "icon.png",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "nvcmg.com",
+      "imagev2.xmcdn.com",
+      "aod.cos.tx.xmcdn.com",
+      "img.pingshu5.net",
+      "*.pingshu5.net"
+    ],
+    "process": [
+      "ffmpeg",
+      "ffmpeg.exe",
+      "/opt/homebrew/bin/ffmpeg",
+      "/usr/local/bin/ffmpeg",
+      "/usr/bin/ffmpeg",
+      "/snap/bin/ffmpeg",
+      "C:\\ffmpeg\\bin\\ffmpeg.exe",
+      "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"
+    ]
+  },
+  "requestHeaders": [
+    {
+      "hosts": [
+        "aod.cos.tx.xmcdn.com"
+      ],
+      "kinds": [
+        "audio"
+      ],
+      "headers": {
+        "referer": "https://nvcmg.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "hosts": [
+        "imagev2.xmcdn.com",
+        "img.pingshu5.net"
+      ],
+      "kinds": [
+        "image"
+      ],
+      "headers": {
+        "referer": "https://nvcmg.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    }
+  ],
+  "navigation": [
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "悬疑",
+      "page": "cat:2203:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "评书",
+      "page": "cat:2206:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "相声小品",
+      "page": "cat:2207:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "百家讲坛",
+      "page": "cat:2208:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "全部分类",
+      "page": "categories",
+      "icon": "chart"
+    },
+    {
+      "builtin": "shows",
+      "title": "我的书架",
+      "icon": "podcast"
+    }
+  ],
+  "settings": [
+    {
+      "key": "transcode",
+      "label": "转码播放",
+      "help": "站内音频都是 HE-AAC（-aacv2-48K.m4a），部分播放器能拉到文件却没有声音。填 1（默认）用 ffmpeg 转成 MP3 播放；播放器自带 ffmpeg，不用装系统版。填 0 直接播放原始 m4a。"
+    },
+    {
+      "key": "ffmpegPath",
+      "label": "ffmpeg 路径",
+      "help": "留空就先用播放器自带的 ffmpeg；要指定别的版本时填完整路径（Windows 例 C:\\ffmpeg\\bin\\ffmpeg.exe）。",
+      "link": "https://ffmpeg.org/download.html"
+    }
+  ]
+}

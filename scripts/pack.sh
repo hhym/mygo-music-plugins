@@ -87,6 +87,7 @@ for dir in plugins/*/; do
 
   files=(plugin.json index.js README.md)
   [ -d "$dir/locales" ] && files+=(locales)
+  [ -f "$dir/icon.png" ] && files+=(icon.png)
 
   rm -f "$ROOT/$ascii" "$ROOT/$chinese"
   ( cd "$dir" && zip -q -r -X "$ROOT/$ascii" "${files[@]}" )
