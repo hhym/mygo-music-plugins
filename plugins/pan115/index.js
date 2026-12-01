@@ -97,6 +97,49 @@ export async function signIn() {
   return account;
 }
 
+async function downloadInfo(pickcode) {
+  const cookie = currentCookie();
+  if (!cookie) throw fail("signIn", "请先登录 115 网盘");
+  const url = API + "/files/download?pickcode=" + encodeURIComponent(String(pickcode));
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        cookie,
+        referer: REFERER,
+        "user-agent": UA,
+        accept: "application/json, text/plain, */*",
+        "accept-language": "zh-CN,zh;q=0.9,en;q=0.6",
+      },
+      redirect: "follow",
+    });
+  } catch (error) {
+    throw fail("unavailable", "连不上 115：" + ((error && error.message) || "网络错误"));
+  }
+  if (!response.ok) throw fail("unavailable", "115 返回 HTTP " + response.status);
+  let cookies = [];
+  try {
+    const list =
+      typeof response.headers.getSetCookie === "function"
+        ? response.headers.getSetCookie()
+        : [response.headers.get("set-cookie") || ""];
+    cookies = list.map((line) => String(line || "").split(";")[0].trim()).filter(Boolean);
+  } catch (_) {
+    cookies = [];
+  }
+  let data;
+  try {
+    data = JSON.parse(await response.text());
+  } catch (_) {
+    throw fail("unavailable", "115 返回的数据解析失败");
+  }
+  if (isAuthError(data)) {
+    forgetCookie();
+    throw fail("signIn", "115 登录已失效，请重新登录");
+  }
+  return { data, cookies };
+}
+
 async function verify(cookie) {
   try {
     const data = await apiGet("/user/info", {}, cookie);
@@ -471,11 +514,51 @@ export async function browse({ page } = {}) {
 
 // ---------- 专辑 / 单曲 ----------
 
+const folderTracksCache = new Map();
+
+// 一个文件夹里的音频；若直接没有音频（音频都在子文件夹里），顺带扫一层子文件夹
+async function collectFolderAudio(cid) {
+  const key = String(cid);
+  const hit = folderTracksCache.get(key);
+  if (hit) return hit;
+  const audios = [];
+  let folders = [];
+  let count = 0;
+  const page = await listFiles(cid, 0);
+  count = page.count;
+  for (const item of page.items) {
+    if (isFolderItem(item)) {
+      const sub = folderCidOf(item);
+      if (sub) folders.push({ cid: sub, name: String(item.n || "") });
+    } else if (isAudio(item.n)) {
+      audios.push(item);
+    }
+  }
+  if (!audios.length && folders.length && folders.length <= 40) {
+    for (const folder of folders) {
+      try {
+        const sub = await listFiles(folder.cid, 0);
+        rememberDir(folder.cid, folder.name, cid);
+        for (const item of sub.items) {
+          if (!isFolderItem(item) && isAudio(item.n)) audios.push(item);
+        }
+      } catch (_) {
+        // 单个子目录读失败不影响其它
+      }
+    }
+  }
+  folderTracksCache.set(key, audios);
+  if (folderTracksCache.size > 30) folderTracksCache.delete(folderTracksCache.keys().next().value);
+  return audios;
+}
+
 async function openFolder(cid, offset) {
   const show = showMeta(folderId(cid)) || folderShow(cid);
-  const data = await listAudio(cid, Math.max(0, Number(offset) || 0));
-  const tracks = data.items.map((item, i) => toEpisode(show, item, i));
-  return { show, tracks, count: data.count, hasMore: data.hasMore };
+  const start = Math.max(0, Number(offset) || 0);
+  const audio = await collectFolderAudio(cid);
+  const chunk = audio.slice(start, start + 300);
+  const tracks = chunk.map((item, i) => toEpisode(show, item, start + i));
+  return { show, tracks, count: audio.length, hasMore: start + chunk.length < audio.length };
 }
 
 function openFile(pickcode) {
@@ -658,19 +741,20 @@ const streamCache = new Map();
 
 async function downloadUrl(pickcode) {
   const hit = streamCache.get(pickcode);
-  if (hit && Date.now() - hit.at < STREAM_TTL) return hit.url;
-  const data = await apiGet("/files/download", { pickcode });
+  if (hit && Date.now() - hit.at < STREAM_TTL) return hit;
+  const { data, cookies } = await downloadInfo(pickcode);
   const payload = (data && data.data) || data || {};
   const url = String(payload.file_url || (data && data.file_url) || payload.url || "");
   if (!data || data.state === false || !url) {
     throw fail("unavailable", "115 没有给出下载地址：" + String((data && (data.error || data.message)) || "未知原因"));
   }
-  streamCache.set(pickcode, { url, at: Date.now() });
+  const entry = { url, cookies, at: Date.now() };
+  streamCache.set(pickcode, entry);
   if (streamCache.size > 60) {
     const oldest = [...streamCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
     if (oldest) streamCache.delete(oldest[0]);
   }
-  return url;
+  return entry;
 }
 
 export async function stream({ id } = {}) {
@@ -679,7 +763,8 @@ export async function stream({ id } = {}) {
   const pickcode = key.slice(2).replace(/^\/+/, "");
   if (!pickcode) throw fail("unavailable", "文件提取码为空");
   const track = knownTracks.get(key);
-  const url = await downloadUrl(pickcode);
+  const info = await downloadUrl(pickcode);
+  const url = info.url;
   const path = String(url).split("?")[0].toLowerCase();
   let type = extOf(path) || "mp3";
   if (track) {
@@ -687,12 +772,14 @@ export async function stream({ id } = {}) {
     if (guess && AUDIO_EXT.has(guess)) type = guess;
   }
   if (type === "m4b") type = "m4a";
+  const cookie = [currentCookie()].concat(info.cookies || []).filter(Boolean).join("; ");
   return {
     url,
     type,
     headers: {
       referer: REFERER,
       "user-agent": UA,
+      cookie,
     },
   };
 }
