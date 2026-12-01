@@ -23,3 +23,7 @@
 - 优先用播放器自带的 ffmpeg：`host.ffmpegPath` 有值就直接跑它，不再挨个试 `PATH`、`C:\ffmpeg\bin`、`C:\Program Files\ffmpeg\bin`
 - 兜底再加一条：`<数据目录>/ffmpeg/ffmpeg.exe`（`host.dataDir` 往上找 `plugin-data`）
 - 转码失败文案改成「转码失败（音频是 HE-AAC，要靠 ffmpeg 转成 AAC-LC）…」，不再误导成「需要本机安装 ffmpeg」
+
+## 0.2.3
+
+- 转码候选的报错分两类保留：ffmpeg 真跑起来但转码失败（带它自己的 stderr）优先于「找不到 / 被拒」；不再让后面一个不存在的硬编码路径把前面真正的 ffmpeg 报错盖掉

@@ -238,7 +238,11 @@ function candidates() {
 }
 async function transcode(url, path, referer) {
   if (typeof host.spawn !== "function") throw new Error("host.spawn is not available");
-  let last = "";
+  // 分两类保留报错：ffmpeg 真跑起来了但转码失败（带它自己的 stderr，最有用），
+  // 以及压根没启动（找不到 / 被权限拒）。别让后面一个「路径不存在」把前面
+  // 真正的 ffmpeg 报错盖掉。
+  let launched = "";
+  let early = "";
   for (const bin of candidates()) {
     let p;
     try {
@@ -249,19 +253,21 @@ async function transcode(url, path, referer) {
         "-vn", "-c:a", "aac", "-b:a", "64k",
         "-movflags", "+faststart", path,
       ]);
-    } catch (e) { last = `${bin}: ${e}`; continue; }
-    if (!p) { last = `${bin}: spawn refused`; continue; }
+    } catch (e) { early = early || `${bin}: ${e}`; continue; }
+    if (!p) { early = early || `${bin}: spawn refused`; continue; }
     let code = 0;
-    try { code = await p.wait(); } catch (e) { last = `${bin}: ${e}`; continue; }
+    try { code = await p.wait(); } catch (e) { early = early || `${bin}: ${e}`; continue; }
     let said = "";
     try { said = (await p.errorOutput()) || ""; } catch {}
     if (code === undefined || code === null || code === 0) {
       if (!said) return;
     }
-    last = `${bin}: ${String(said).trim().slice(0, 160) || `exit ${code}`}`;
-    console.log(`ffmpeg attempt failed — ${last}`);
+    const msg = `${bin}: ${String(said).trim().slice(0, 160) || `exit ${code}`}`;
+    // 优先记住带 ffmpeg 自己 stderr 的那条；都没有 stderr 时记住第一条退出码。
+    if (said.trim() || !launched) launched = msg;
+    console.log(`ffmpeg attempt failed — ${msg}`);
   }
-  throw new Error(last || "ffmpeg not found");
+  throw new Error(launched || early || "ffmpeg not found");
 }
 
 export async function stream({ id } = {}) {

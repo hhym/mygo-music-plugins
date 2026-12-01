@@ -63,7 +63,7 @@
 | 4 | [275听书](plugins/i275/) | [m.i275.com](https://m.i275.com) | `i275` | 0.1.1 | 能，播放页被服务端 302，走蜻蜓 FM 兜底 |
 | 5 | [听FM电台](plugins/tingfm/) | [cn.tingfm.com](https://cn.tingfm.com) | `tingfm` | 0.2.0 | 能，蜻蜓 FM 频道聚合首页，频道页 60 期，签名 m4a 可播 |
 | 6 | [悦听吧](plugins/yuetingba/) | [www.yuetingba.cn](http://www.yuetingba.cn) | `yuetingba` | 0.1.4 | 能，全站 1002 本，单集直链，失败回退蜻蜓 |
-| 7 | [85听书网](plugins/85ting/) | [www.85ting.com](https://www.85ting.com/) | `85ting` | 0.2.2 | 能，HE-AAC 用 ffmpeg 转 AAC-LC；优先用播放器自带的那份（`host.ffmpegPath`），站点 503 时约 7 秒报人话 |
+| 7 | [85听书网](plugins/85ting/) | [www.85ting.com](https://www.85ting.com/) | `85ting` | 0.2.3 | 能，HE-AAC 用 ffmpeg 转 AAC-LC；优先用播放器自带的那份（`host.ffmpegPath`），站点 503 时约 7 秒报人话 |
 | 8 | [环球听书](plugins/hqkomics/) | [hqkomics.com](https://hqkomics.com/) | `hqkomics` | 0.1.0 | 能，喜马拉雅 CDN 的 m4a 直链，Range 206 |
 | 9 | [更快听书](plugins/gkbasic/) | [gkbasic.com](https://gkbasic.com/) | `gkbasic` | 0.1.0 | 能，同上，详情在 `/basic/` |
 | 10 | [爱上听书](plugins/kmbas/) | [kmbas.com](https://kmbas.com/) | `kmbas` | 0.1.0 | 能，同上，书号和集号前缀不同 |
@@ -236,7 +236,7 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 ### 85听书网（85ting）
 
-首页与分类解析 `/ting/<id>.html` 卡片；分类 `/list/85X.html`，分页 `/list/85X-N.html`；搜索走 `POST /search.php` 的 `searchword`；专辑读取 `/ting/<id>.html` 的 `vlink` 全部章节；播放页 `var now="..."` 即当前集音频，源多为喜马拉雅 HE-AAC；插件用 ffmpeg 转成 AAC-LC 再播放，缓存 8 集到插件数据目录。0.2.2 起优先取 `host.ffmpegPath`（葫芦音乐 3.0.94 自带 ffmpeg），拿不到再试 PATH / 常见安装目录 / `<数据目录>/ffmpeg/ffmpeg.exe`。站点回源经常 503，插件用 `www.85ting.com` 与 `85ting.com` 双域名、2 轮 × 2 并发、单请求 3.5 秒超时，挂了约 7 秒报「站点响应超时或连不上」。
+首页与分类解析 `/ting/<id>.html` 卡片；分类 `/list/85X.html`，分页 `/list/85X-N.html`；搜索走 `POST /search.php` 的 `searchword`；专辑读取 `/ting/<id>.html` 的 `vlink` 全部章节；播放页 `var now="..."` 即当前集音频，源多为喜马拉雅 HE-AAC；插件用 ffmpeg 转成 AAC-LC 再播放，缓存 8 集到插件数据目录。0.2.2 起优先取 `host.ffmpegPath`（葫芦音乐 3.0.94 自带 ffmpeg），拿不到再试 PATH / 常见安装目录 / `<数据目录>/ffmpeg/ffmpeg.exe`；0.2.3 起转码报错优先保留 ffmpeg 自己的 stderr，不被不存在的硬编码路径覆盖。站点回源经常 503，插件用 `www.85ting.com` 与 `85ting.com` 双域名、2 轮 × 2 并发、单请求 3.5 秒超时，挂了约 7 秒报「站点响应超时或连不上」。
 
 ### 环球听书（hqkomics）
 
