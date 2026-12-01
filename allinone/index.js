@@ -20313,16 +20313,35 @@ const SRC_pan115 = (function () {
     return knownShows.get(id) || stored("showMeta", {})[id] || null;
   }
 
+  function formatDuration(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    if (!total) return "";
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = total % 60;
+    const pad = (n) => (n < 10 ? "0" + n : String(n));
+    return h ? h + ":" + pad(m) + ":" + pad(sec) : m + ":" + pad(sec);
+  }
+
   function toEpisode(show, item, index) {
     const album = albumOf(show);
+    const seconds = Number(item.audio_play_long || item.play_long || 0);
+    const format = (extOf(item.n) || String(item.ico || "")).toUpperCase();
     const track = {
       id: fileId(item),
       name: String(item.n || "").replace(/\.([a-z0-9]{1,5})$/i, "") || "第" + (index + 1) + "首",
       artists: album.artists,
       album,
-      duration: 0,
+      duration: seconds > 0 ? seconds * 1000 : 0,
       showId: show.id,
-      description: formatSize(item.s) + (item.t ? " · " + String(item.t).slice(0, 10) : ""),
+      description: [
+        format,
+        formatDuration(seconds),
+        formatSize(item.s),
+        item.t ? String(item.t).slice(0, 10) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     };
     knownTracks.set(track.id, track);
     return track;
