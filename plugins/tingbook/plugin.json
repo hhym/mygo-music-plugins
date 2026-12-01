@@ -1,0 +1,63 @@
+{
+  "id": "tingbook",
+  "name": "天方听书",
+  "version": "1.2.0",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "www.tingbook.com",
+      "*.tingbook.com",
+      "*.yuewen.com",
+      "*.myqcloud.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "cookie",
+      "label": "Cookie",
+      "type": "password",
+      "help": "扫码登录失败时，把浏览器里 tingbook.com 的 Cookie 粘到这里（含 ywkey）"
+    }
+  ],
+  "navigation": [
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "分类",
+      "page": "cats",
+      "icon": "album"
+    },
+    {
+      "title": "新书榜",
+      "page": "rank:1",
+      "icon": "chart"
+    },
+    {
+      "title": "畅销榜",
+      "page": "rank:2",
+      "icon": "chart"
+    },
+    {
+      "title": "我的书架",
+      "page": "shelf",
+      "icon": "star"
+    }
+  ],
+  "requestHeaders": [
+    {
+      "hosts": [
+        "image.tingbook.com",
+        "*.tingbook.com"
+      ],
+      "kinds": [
+        "image"
+      ],
+      "headers": {
+        "referer": "https://www.tingbook.com/"
+      }
+    }
+  ]
+}
