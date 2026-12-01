@@ -1,12 +1,12 @@
 {
   "id": "allinone-music",
   "name": "MyGo 聚合音源",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "icon": "icon.png",
   "playback": "stream",
-  "description": "把 60 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
+  "description": "把 61 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
   "permissions": {
     "network": [
       "*.126.net",
@@ -166,6 +166,7 @@
       "ting55.com",
       "ting99.com",
       "tingfm.com",
+      "tingworld.com",
       "tn2.72djapp.cn",
       "tx.alang.run",
       "webapi.qtfm.cn",
@@ -203,6 +204,7 @@
       "www.ting99.com",
       "www.tingbook.com",
       "www.tingshuwang.cc",
+      "www.tingworld.com",
       "www.tingyou.fm",
       "www.ttw.cx",
       "www.vvdj.com",
@@ -447,6 +449,18 @@
       "label": "天方听书 · Cookie",
       "help": "扫码登录失败时，把浏览器里 tingbook.com 的 Cookie 粘到这里（含 ywkey）",
       "type": "password"
+    },
+    {
+      "key": "tingworld.transcode",
+      "label": "听世界 · 转码播放",
+      "help": "站内 m4a 基本都是 HE-AAC（实测连普通 .m4a 也是 HE-AAC），部分播放器能拉到文件却没声音。留空（默认）用本机 ffmpeg 把全部 m4a 转成 MP3（22.05 kHz 单声道 48 kbps，打开书时会在后台先把第 1 集转好）；填 auto 只转 -aacv2-48K 这类链接；填 0 不转码，直接播放原始文件。",
+      "type": "text"
+    },
+    {
+      "key": "tingworld.ffmpegPath",
+      "label": "听世界 · ffmpeg 路径",
+      "help": "留空自动从 PATH 与常见目录查找，找不到时填完整路径。",
+      "type": "text"
     },
     {
       "key": "qmtsw.transcode",

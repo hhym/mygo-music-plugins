@@ -1,0 +1,102 @@
+{
+  "id": "tingworld",
+  "name": "听世界",
+  "version": "1.0.3",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "icon": "icon.png",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "www.tingworld.com",
+      "tingworld.com",
+      "imagev2.xmcdn.com",
+      "aod.cos.tx.xmcdn.com"
+    ],
+    "process": [
+      "ffmpeg",
+      "ffmpeg.exe",
+      "/opt/homebrew/bin/ffmpeg",
+      "/usr/local/bin/ffmpeg",
+      "/usr/bin/ffmpeg",
+      "/snap/bin/ffmpeg",
+      "C:\\ffmpeg\\bin\\ffmpeg.exe",
+      "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"
+    ]
+  },
+  "requestHeaders": [
+    {
+      "hosts": [
+        "aod.cos.tx.xmcdn.com"
+      ],
+      "kinds": [
+        "audio"
+      ],
+      "headers": {
+        "referer": "https://www.tingworld.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "hosts": [
+        "imagev2.xmcdn.com"
+      ],
+      "kinds": [
+        "image"
+      ],
+      "headers": {
+        "referer": "https://www.tingworld.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    }
+  ],
+  "search": true,
+  "navigation": [
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "悬疑",
+      "page": "cat:2113:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "评书",
+      "page": "cat:2116:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "相声小品",
+      "page": "cat:2117:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "百家讲坛",
+      "page": "cat:2118:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "全部分类",
+      "page": "categories",
+      "icon": "chart"
+    },
+    {
+      "builtin": "shows",
+      "title": "我的书架",
+      "icon": "podcast"
+    }
+  ],
+  "settings": [
+    {
+      "key": "transcode",
+      "label": "转码播放",
+      "help": "站内 m4a 基本都是 HE-AAC（实测连普通 .m4a 也是 HE-AAC），部分播放器能拉到文件却没声音。留空（默认）用本机 ffmpeg 把全部 m4a 转成 MP3（22.05 kHz 单声道 48 kbps，打开书时会在后台先把第 1 集转好）；填 auto 只转 -aacv2-48K 这类链接；填 0 不转码，直接播放原始文件。"
+    },
+    {
+      "key": "ffmpegPath",
+      "label": "ffmpeg 路径",
+      "help": "留空自动从 PATH 与常见目录查找，找不到时填完整路径。",
+      "link": "https://ffmpeg.org/download.html"
+    }
+  ]
+}
