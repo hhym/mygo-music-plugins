@@ -471,5 +471,22 @@
   "看看新书榜": "看看新书榜",
   "最新": "最新",
   "月": "月",
-  "日": "日"
+  "日": "日",
+  "Recommend": "推荐",
+  "Audiobooks": "有声书",
+  "Recommended audiobooks": "推荐有声书",
+  "Books the app puts first, chapter by chapter": "小梨首页排在前面的书，按回目收听",
+  "Audiobooks, storytelling and talk, straight from Xiaoli": "有声小说、评书相声与讲座，直接来自小梨",
+  "Xiaoli Tingshu": "小梨听书",
+  "Xiaoli did not answer": "小梨没有响应",
+  "No such audiobook": "没有这本书",
+  "No such category": "没有这个分类",
+  "No episodes here": "这里还没有回目",
+  "Next page": "下一页",
+  "Previous page": "上一页",
+  "Narrated by": "演播：",
+  "By": "作者：",
+  "Episode": "第 N 回",
+  "This chapter can't be played": "这一回没有可播的地址",
+  "The source did not expose an audio address": "源站没有公开这一回的音频地址"
 }

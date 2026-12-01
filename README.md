@@ -2,11 +2,11 @@
 
 给 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）写的第三方音源插件，按 mygo 的插件规则写：纯 ESM、`plugin.json` 声明、`playback: "stream"`、只用 `fetch` 取数据。
 
-一共 62 个，每个站点一个目录。60 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
+一共 63 个，每个站点一个目录。60 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
 
-## 插件列表（62 个）
+## 插件列表（63 个）
 
-按类型分四组：音乐 30 个、DJ音乐 5 个、听书 24 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
+按类型分四组：音乐 30 个、DJ音乐 5 个、听书 25 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
 
 ### 音乐（30 个）
 
@@ -53,7 +53,7 @@
 | 4 | [水晶DJ网](plugins/40dj-music/) | [www.40dj.com](https://www.40dj.com/) | `40dj-music` | 1.0.0 | 曲目页取 `"url"` 播放地址；云主机出口 503，国内网络可访问，分类走站内搜索 |
 | 5 | [嗨瑶音乐 92KK](plugins/kk92/) | [www.92kk.com](https://www.92kk.com/) | `kk92` | 1.0.1 | 能，播放页 `danceFilePath` 解码为 `st.92kk.com` 直链，实测 200 / Range；云主机出口解析 0.0.0.0，国内网络正常；付费曲目只给 64K 试听，320K 需登录 + 金币，访客搜索固定 0 条 |
 
-### 听书（24 个）
+### 听书（25 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
@@ -81,6 +81,7 @@
 | 22 | [天方听书](plugins/tingbook/) | [www.tingbook.com](https://www.tingbook.com/) | `tingbook` | 1.2.0 | 能，音频在 `node.tingbook.com`（mp3、公开可读、Range 206）；取直链要登录态，支持微信扫码登录与「我的书架」 |
 | 23 | [听世界](plugins/tingworld/) | [www.tingworld.com](https://www.tingworld.com/) | `tingworld` | 1.0.3 | 能，xmcdn 的 m4a 实测是 HE-AAC，默认本机 ffmpeg 转 MP3（22.05 kHz/48 kbps）并预取首集与下一集；少部分书的音频在 CDN 上已失效（403/404），插件播放前会探测并提示 |
 | 24 | [小梨听书](plugins/xiaoli-tingshu/) | [audio-api.03fun.com](https://audio-api.03fun.com) | `xiaoli-tingshu` | 1.0.0 | 目录可用；ting15 回目经站内代理 206 可播，ting55 / yuetingba 的源 CDN 当前多 403/503/404 |
+| 25 | [好看听书网](plugins/tongdianhua/) | [www.tongdianhua.com](https://www.tongdianhua.com/) | `tongdianhua` | 1.0.0 | 能，xmcdn 的接口多为 `-aacv2-48K.m4a`（HE-AACv2），默认本机 ffmpeg 转 MP3（16 kHz 单声道 32 kbps），打开书先预转首集；长单集转码可能超过单次调用 30 秒，第二次点击秒回 |
 
 ### 评书（2 个）
 
@@ -311,6 +312,14 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 `episodes[].audio_url` 大面积为空，App 也是播放时靠 `resolve` 现取，所以插件同样现取，并把源站要求的 `Referer` / `UA` 交给播放器。书当播客（Podcast），一回目一条音轨：首页推荐 + 14 分类，独立「有声书」列表，书页 60 回一页，搜索支持书名/作者。小说那套 `/api/chapters/{id}/content` 是纯文本，App 自己用系统 `TextToSpeech` 朗读，没有在线音频，未接进插件。
 
+### 好看听书网（tongdianhua）
+
+站点：https://www.tongdianhua.com。苹果 CMS（seacms）stui 模板，书 = 专辑、集 = 曲目。首页 `/`；分类 `/list/<栏目ID>.html`、翻页 `/list/<栏目ID>-<N>.html`（11 言情 / 12 武侠 / 13 悬疑 / 14 历史 / 15 军事 / 16 评书 / 17 相声小品 / 18 百家讲坛 / 19 商业财经 / 110 健康养生）；详情 `/detail/<书籍ID>.html`；单集 `/play/<播放ID>-0-<集>.html`；搜索 `/search.php?searchword=<关键词>`，翻页加 `&page=N`。
+
+书籍 ID 与播放 ID 不是同一个，一般是 `1` + 播放 ID（`12807 ↔ 2807`、`1728 ↔ 728`），插件以详情页分集链接上的播放 ID 为准。首页是「热门推荐」标题下的四个 tab（军事 / 评书 / 相声小品 / 百家讲坛）+ 言情 / 武侠 / 悬疑 / 历史 四个书架，一共 8 块。
+
+音频在喜马拉雅 CDN，文件名多为 `-aacv2-48K.m4a`，ffprobe 实测是 `aac (HE-AACv2) 44100 Hz stereo 48 kb/s`（首集 39:53），宿主只解 AAC-LC，直接播会「有声文件没声音」。默认用本机 ffmpeg 转 MP3（16 kHz 单声道 32 kbps，2 核机器 39 分钟单集约 29～33 秒），打开书先预转首集、播完预取下一集；单集长到转不完 30 秒上限时会提示「正在后台转码，稍等几秒再点一次」，后台继续跑，第二下秒回。站点也有死链（`/play/728-0-3.html` 的音频 CDN 回 404），插件转码前先探 1 KB Range，坏了直接报「音频源已失效」。
+
 ## 评书
 
 传统评书。
@@ -419,14 +428,14 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ## 聚合包（`allinone/`）
 
-把全部 60 个单站插件（另含未列入下表的玫瑰听书网）合成一个插件，1.0.9 起共 61 源，含 MvBox 点歌台、92KK、天方听书与听世界，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
+把全部 60 个单站插件（另含未列入下表的玫瑰听书网）合成一个插件，1.0.10 起共 63 源，含 MvBox 点歌台、92KK、天方听书、听世界与好看听书网，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
 
-- 目录：`allinone/`（`index.js` 约 1.6MB，61 个源各包一层 IIFE）
+- 目录：`allinone/`（`index.js` 约 1.6MB，63 个源各包一层 IIFE）
 - 插件 id：`allinone-music`，显示名「MyGo 聚合音源」，`playback: stream`
-- 侧栏五项：首页 / 音乐（30 源）/ DJ 音乐（5 源）/ 听书（24 源）/ 评书（2 源）/ 我喜欢
+- 侧栏五项：首页 / 音乐（30 源）/ DJ 音乐（5 源）/ 听书（26 源）/ 评书（2 源）/ 我喜欢
 - 编码：track 与页面的 id 一律 `<源 id>:<源内 id>`，聚合层拆前缀分发；每个源的 `host.storage`、`host.setting` 自动加 `__<源 id>.` 前缀，收藏与历史互不串味
 - 收藏 / 最近播放在聚合层统一存一份（`lib.liked` / `lib.recent` / `lib.tracks`），跨源可见
-- `permissions.network` 合并了 208 个域名（含分发图标用的 `cdn.jsdelivr.net`），`permissions.process` 合并了 ffmpeg 相关二进制，`settings` 共 34 项且 key 带源前缀（如 `85ting.transcode`、`tingbook.cookie`）
+- `permissions.network` 合并了 215 个域名（含分发图标用的 `cdn.jsdelivr.net`），`permissions.process` 合并了 ffmpeg 相关二进制，`settings` 共 36 项且 key 带源前缀（如 `85ting.transcode`、`tingbook.cookie`）
 - 源没返回 `size` 时，聚合层补一次 `range: bytes=0-1` 探测，进度条照样有总时长（HLS 跳过）
 - 源列表、分类入口统一挂葫芦图标（`assets/hulu-music-v3.png` 192×192，经 jsdelivr 分发）；源的 track / link / album / artist / playlist 没带 `imageUrl` 时，聚合层在 `wrapTrack`、`wrapLink` 里兜同一张图，曲目行也不再是空白音符；插件页卡片的 `icon.png` 用同一张
 

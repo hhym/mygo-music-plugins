@@ -1,14 +1,15 @@
 {
   "id": "allinone-music",
   "name": "MyGo 聚合音源",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "icon": "icon.png",
   "playback": "stream",
-  "description": "把 61 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
+  "description": "把 63 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
   "permissions": {
     "network": [
+      "*.03fun.com",
       "*.126.net",
       "*.163.com",
       "*.163music-playerapi.sbs",
@@ -53,11 +54,13 @@
       "*.segmentfault.com",
       "*.shitou.club",
       "*.ting05.com",
+      "*.ting15.com",
       "*.ting55.com",
       "*.tingbook.com",
       "*.tingfm.com",
       "*.tingyou.fm",
       "*.tingyou8.vip",
+      "*.wting.info",
       "*.www.eweizhi.com",
       "*.xmcdn.com",
       "*.yuetingba.cn",
@@ -80,6 +83,7 @@
       "api.buguyy.cc",
       "api.i-meto.com",
       "api.injahow.cn",
+      "audio-api.03fun.com",
       "audio.qtfm.cn",
       "audio.xmcdn.com",
       "bkimg.cdn.bcebos.com",
@@ -168,8 +172,10 @@
       "tingfm.com",
       "tingworld.com",
       "tn2.72djapp.cn",
+      "tongdianhua.com",
       "tx.alang.run",
       "webapi.qtfm.cn",
+      "wting.info",
       "www.24bit.net",
       "www.33ve.com",
       "www.36dj.com",
@@ -206,6 +212,7 @@
       "www.tingshuwang.cc",
       "www.tingworld.com",
       "www.tingyou.fm",
+      "www.tongdianhua.com",
       "www.ttw.cx",
       "www.vvdj.com",
       "www.xmfwav.com",
@@ -459,6 +466,18 @@
     {
       "key": "tingworld.ffmpegPath",
       "label": "听世界 · ffmpeg 路径",
+      "help": "留空自动从 PATH 与常见目录查找，找不到时填完整路径。",
+      "type": "text"
+    },
+    {
+      "key": "tongdianhua.transcode",
+      "label": "好看听书网 · 转码播放",
+      "help": "站内音频大量是 -aacv2-48K.m4a（HE-AAC v2），能下载但播放器解不出声。留空（默认）用本机 ffmpeg 把全部非 mp3 转成 MP3（22.05 kHz 单声道 48 kbps，打开书时会先在后台把第 1 集转好）；填 auto 只转 -aacv2 这类链接；填 0 不转码，直接播放原始文件。",
+      "type": "text"
+    },
+    {
+      "key": "tongdianhua.ffmpegPath",
+      "label": "好看听书网 · ffmpeg 路径",
       "help": "留空自动从 PATH 与常见目录查找，找不到时填完整路径。",
       "type": "text"
     },

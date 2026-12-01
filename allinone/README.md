@@ -1,9 +1,9 @@
 # MyGo 聚合音源 · 一个插件装完所有源
 
-把 [mygo-music-plugins](https://github.com/hhym/mygo-music-plugins) 里的 61 个单站插件合成一个插件，结构照 `mygo-music-hulumusic-plugin`：一份 `plugin.json`、一个 `index.js`、没有构建。
+把 [mygo-music-plugins](https://github.com/hhym/mygo-music-plugins) 里的 63 个单站插件合成一个插件，结构照 `mygo-music-hulumusic-plugin`：一份 `plugin.json`、一个 `index.js`、没有构建。
 
 - 插件 id：`allinone-music`
-- 版本：1.0.9（`minAppVersion` 0.1.20）
+- 版本：1.0.10（`minAppVersion` 0.1.20）
 - 播放方式：`stream`
 
 ## 怎么用
@@ -12,7 +12,7 @@
 
 track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分发；每个源的 `host.storage`、`host.setting` 都加了前缀，收藏与历史互不串味。
 
-## 源清单（61 个）
+## 源清单（63 个）
 
 ### 音乐（31 个）
 
@@ -56,7 +56,7 @@ track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分
 - **水晶DJ网** `40dj-music` — 水晶DJ网（www.40dj.com）的抖音DJ、中文/Electro/House 舞曲与 DJ 歌单，带最新上传、分类、搜索和在线播放。
 - **嗨瑶音乐 92KK** `kk92` — 
 
-### 听书（23 个）
+### 听书（25 个）
 
 - **猫耳FM** `missevan-music` — 猫耳FM（missevan.com）的广播剧、音乐音单与声音搜索，音单里的曲目可试听；可选按节目名到蜻蜓FM 找同名音频。
 - **听书网** `tingshuwang-music` — 听书网（www.tingshuwang.cc）的有声小说：玄幻武侠、都市言情、恐怖悬疑等分类，按书籍收听全本章节。
@@ -81,6 +81,8 @@ track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分
 - **99听书网** `ting99` — 99听书网（ting99.com）的有声小说、分类、搜索、专辑与章节播放；已修正分类编号与专辑章节标题。
 - **天方听书** `tingbook` — 
 - **听世界** `tingworld` — 
+- **小梨听书** `xiaoli-tingshu` — 
+- **好看听书网** `tongdianhua` — 
 
 ### 评书（2 个）
 

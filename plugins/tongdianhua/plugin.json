@@ -1,0 +1,102 @@
+{
+  "id": "tongdianhua",
+  "name": "好看听书网",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "icon": "icon.png",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "www.tongdianhua.com",
+      "tongdianhua.com",
+      "imagev2.xmcdn.com",
+      "aod.cos.tx.xmcdn.com"
+    ],
+    "process": [
+      "ffmpeg",
+      "ffmpeg.exe",
+      "/opt/homebrew/bin/ffmpeg",
+      "/usr/local/bin/ffmpeg",
+      "/usr/bin/ffmpeg",
+      "/snap/bin/ffmpeg",
+      "C:\\ffmpeg\\bin\\ffmpeg.exe",
+      "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"
+    ]
+  },
+  "requestHeaders": [
+    {
+      "hosts": [
+        "aod.cos.tx.xmcdn.com"
+      ],
+      "kinds": [
+        "audio"
+      ],
+      "headers": {
+        "referer": "https://www.tongdianhua.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    },
+    {
+      "hosts": [
+        "imagev2.xmcdn.com"
+      ],
+      "kinds": [
+        "image"
+      ],
+      "headers": {
+        "referer": "https://www.tongdianhua.com/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      }
+    }
+  ],
+  "search": true,
+  "navigation": [
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "悬疑小说",
+      "page": "cat:13:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "评书小说",
+      "page": "cat:16:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "相声小品",
+      "page": "cat:17:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "百家讲坛",
+      "page": "cat:18:1",
+      "icon": "playlist"
+    },
+    {
+      "title": "全部分类",
+      "page": "categories",
+      "icon": "chart"
+    },
+    {
+      "builtin": "shows",
+      "title": "我的书架",
+      "icon": "podcast"
+    }
+  ],
+  "settings": [
+    {
+      "key": "transcode",
+      "label": "转码播放",
+      "help": "站内音频大量是 -aacv2-48K.m4a（HE-AAC v2），能下载但播放器解不出声。留空（默认）用本机 ffmpeg 把全部非 mp3 转成 MP3（22.05 kHz 单声道 48 kbps，打开书时会先在后台把第 1 集转好）；填 auto 只转 -aacv2 这类链接；填 0 不转码，直接播放原始文件。"
+    },
+    {
+      "key": "ffmpegPath",
+      "label": "ffmpeg 路径",
+      "help": "留空自动从 PATH 与常见目录查找，找不到时填完整路径。",
+      "link": "https://ffmpeg.org/download.html"
+    }
+  ]
+}
