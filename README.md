@@ -2,11 +2,11 @@
 
 给 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）写的第三方音源插件，按 mygo 的插件规则写：纯 ESM、`plugin.json` 声明、`playback: "stream"`、只用 `fetch` 取数据。
 
-一共 61 个，每个站点一个目录。60 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
+一共 62 个，每个站点一个目录。60 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
 
-## 插件列表（61 个）
+## 插件列表（62 个）
 
-按类型分四组：音乐 30 个、DJ音乐 5 个、听书 23 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
+按类型分四组：音乐 30 个、DJ音乐 5 个、听书 24 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
 
 ### 音乐（30 个）
 
@@ -53,7 +53,7 @@
 | 4 | [水晶DJ网](plugins/40dj-music/) | [www.40dj.com](https://www.40dj.com/) | `40dj-music` | 1.0.0 | 曲目页取 `"url"` 播放地址；云主机出口 503，国内网络可访问，分类走站内搜索 |
 | 5 | [嗨瑶音乐 92KK](plugins/kk92/) | [www.92kk.com](https://www.92kk.com/) | `kk92` | 1.0.1 | 能，播放页 `danceFilePath` 解码为 `st.92kk.com` 直链，实测 200 / Range；云主机出口解析 0.0.0.0，国内网络正常；付费曲目只给 64K 试听，320K 需登录 + 金币，访客搜索固定 0 条 |
 
-### 听书（23 个）
+### 听书（24 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
@@ -80,6 +80,7 @@
 | 21 | [99听书网](plugins/ting99/) | [www.ting99.com](https://www.ting99.com/) | `ting99` | 0.2.1 | 首页专辑卡片、24 分类与完整章节列表；默认直连 m4a，无需 ffmpeg |
 | 22 | [天方听书](plugins/tingbook/) | [www.tingbook.com](https://www.tingbook.com/) | `tingbook` | 1.2.0 | 能，音频在 `node.tingbook.com`（mp3、公开可读、Range 206）；取直链要登录态，支持微信扫码登录与「我的书架」 |
 | 23 | [听世界](plugins/tingworld/) | [www.tingworld.com](https://www.tingworld.com/) | `tingworld` | 1.0.3 | 能，xmcdn 的 m4a 实测是 HE-AAC，默认本机 ffmpeg 转 MP3（22.05 kHz/48 kbps）并预取首集与下一集；少部分书的音频在 CDN 上已失效（403/404），插件播放前会探测并提示 |
+| 24 | [小梨听书](plugins/xiaoli-tingshu/) | [audio-api.03fun.com](https://audio-api.03fun.com) | `xiaoli-tingshu` | 1.0.0 | 目录可用；ting15 回目经站内代理 206 可播，ting55 / yuetingba 的源 CDN 当前多 403/503/404 |
 
 ### 评书（2 个）
 
@@ -301,6 +302,14 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 音频在喜马拉雅 CDN（`aod.cos.tx.xmcdn.com`），同一本书里 `.mp3`、普通 `.m4a`、`-aacv2-48K.m4a` 混着出现。用 ffprobe 抽查：**普通 `.m4a` 的 profile 同样是 HE-AAC**，能正常下载（206）但应用解码无声。所以插件默认把所有非 mp3 转成 MP3（22.05 kHz 单声道 48 kbps，实测约 57 倍速）；设置 `transcode=auto` 只转文件名带 `-aacv2` 的链接，`transcode=0` 完全不转。单次插件调用上限是 30 秒，17 分钟的一集冷启动要 20 秒上下，因此打开书时先在后台预转第 1 集（实测等 26 秒后点播放 0.1 秒返回），播完一集再预取下一集。
 
 少部分书的音频在 CDN 上已经挂了（《黄河古事紫襟故事》整本 403、`/ting/113092.html` 404），插件在转码前先做一次 1 KB Range 探测，遇到 403/404 直接提示「音频源已失效」，避免卡在 ffmpeg 的报错里。转码需要客户端允许插件启动外部程序（插件卡片上的「允许程序」）并且本机有 ffmpeg。
+
+### 小梨听书（xiaoli-tingshu）
+
+接口从安卓 APK「小梨听书纯净版」（`com.shnh.chengziqipao`，橙子气泡）里逆出来。包内两个基址：`l54.x4()` 是书库/音频，默认 `https://audio-api.03fun.com`（服务自报 `audio-book-worker`）；`l54.z4()` 是小说阅读，默认 `https://novel.funnovel.top`，可被 `welfare_config_cache` 的 `AudioApi` / `NovelApi` 覆盖。
+
+书库接口：分类 `/api/categories`；书单 `/api/books?category=&keyword=&page=&pageSize=`（搜索也走 `keyword`，没有 `/api/search`）；详情 `/api/books/{id}`（`episodes[]` 含 `id/title/audio_url/source_page_url/sort_order`）；封面 `/api/books/{id}/cover`；取流 `/api/episodes/{id}/resolve`（回 `{mediaUrl,mediaType,headers}`，常是站内媒体代理），`?refresh=true` 是备用签名；媒体代理 `/api/media/proxy?url=`；悦听吧签名代理 `/api/proxy/yuetingba-audio?tingId=&efi=&creationTime=&bookId=`。书目来源三家：`ting55`、`ting15`、`yuetingba`。
+
+`episodes[].audio_url` 大面积为空，App 也是播放时靠 `resolve` 现取，所以插件同样现取，并把源站要求的 `Referer` / `UA` 交给播放器。书当播客（Podcast），一回目一条音轨：首页推荐 + 14 分类，独立「有声书」列表，书页 60 回一页，搜索支持书名/作者。小说那套 `/api/chapters/{id}/content` 是纯文本，App 自己用系统 `TextToSpeech` 朗读，没有在线音频，未接进插件。
 
 ## 评书
 

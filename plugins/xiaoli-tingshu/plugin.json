@@ -1,0 +1,38 @@
+{
+  "id": "xiaoli-tingshu",
+  "name": "小梨听书",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.20",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "audio-api.03fun.com",
+      "*.03fun.com",
+      "audio.xmcdn.com",
+      "*.xmcdn.com",
+      "pp.ting55.com",
+      "*.ting55.com",
+      "*.ting15.com",
+      "wting.info",
+      "*.wting.info",
+      "res.wx.qq.com",
+      "*.yuetingba.cn"
+    ]
+  },
+  "navigation": [
+    {
+      "builtin": "home",
+      "title": "Recommend"
+    },
+    {
+      "builtin": "shows",
+      "title": "Audiobooks"
+    },
+    {
+      "title": "Categories",
+      "page": "cats",
+      "icon": "podcast"
+    }
+  ]
+}
