@@ -84,7 +84,7 @@
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [单田芳评书网](plugins/pingshu5/) | [www.pingshu5.net](http://www.pingshu5.net) | `pingshu5` | 0.1.1 | 能，源音频是微信语音、易失效，走蜻蜓 FM 兜底 |
+| 1 | [单田芳评书网](plugins/pingshu5/) | [www.pingshu5.net](http://www.pingshu5.net) | `pingshu5` | 0.2.1 | 能，首页与专辑页按专辑卡片展示；微信语音、xmcdn m4a 均支持，分类入口已屏蔽 |
 | 2 | [我听评书网](plugins/qmtsw/) | [www.qmtsw.com](https://www.qmtsw.com/) | `qmtsw` | 0.2.0 | 能，`audio.xmcdn.com` 的 m4a 默认直连；`/play/5003-0-0.html` 实测 206，884 集专辑已解析 |
 | 3 | [娓雅评书](plugins/wpingshu/) | [www.wpingshu.com](https://www.wpingshu.com/) | `wpingshu` | 0.1.0 | 能，xmcdn 的 m4a 回 206；个别老集文件已被清，换一集听 |
 
@@ -298,7 +298,7 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 ### 单田芳评书网（pingshu5）
 
-`/pbook/<slug>.html` 书页与栏目页，源音频是微信语音直链，易失效，默认回退蜻蜓 FM。
+站点：http://www.pingshu5.net。0.2.1 把首页从「单集列表」改成「专辑卡片」：首页 `/`、分类 `/pbook/`、`/ykc/`、`/llr/` 都解析 `/分类/<slug>/` 专辑卡，封面在 `/uploads/` 或 `img.pingshu5.net`。专辑页 `/pbook/<slug>/`（袁阔成 `/ykc/`、连丽如 `/llr/`）取 `<h3 class="media-heading">` 书名、`media-object` 封面、`作者：`、`miaoshu` 简介，章节只取 `book-list` 块，避免把页头「最新章节」当成第一集；章节链接是 `/pbook/<id>.html`、`/ykc/<id>.html`、`/llr/<id>.html`。播放页 `<source src>` 支持两类源：微信语音 `res.wx.qq.com/voice/getvoice?mediaid=...`（无扩展名，单独放行，`audio/mp3`）和喜马拉雅 `aod.cos.tx.xmcdn.com/...m4a`（必须带当前页 Referer，`audio/x-m4a`，否则 403），两者实测都回 `206`。首页「分类」卡片区块和侧栏分类导航已按用户要求屏蔽；站内搜索走 `/plus/search.php?kwtype=0&q=`，按专辑返回。`/pbook/fsyy140h/` 实测 140 集。
 
 ### 娓雅评书（wpingshu）
 
