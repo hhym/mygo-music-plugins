@@ -1,9 +1,9 @@
 # MyGo 聚合音源 · 一个插件装完所有源
 
-把 [mygo-music-plugins](https://github.com/hhym/mygo-music-plugins) 里的 59 个单站插件合成一个插件，结构照 `mygo-music-hulumusic-plugin`：一份 `plugin.json`、一个 `index.js`、没有构建。
+把 [mygo-music-plugins](https://github.com/hhym/mygo-music-plugins) 里的 60 个单站插件合成一个插件，结构照 `mygo-music-hulumusic-plugin`：一份 `plugin.json`、一个 `index.js`、没有构建。
 
 - 插件 id：`allinone-music`
-- 版本：1.0.7（`minAppVersion` 0.1.20）
+- 版本：1.0.8（`minAppVersion` 0.1.20）
 - 播放方式：`stream`
 
 ## 怎么用
@@ -12,9 +12,9 @@
 
 track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分发；每个源的 `host.storage`、`host.setting` 都加了前缀，收藏与历史互不串味。
 
-## 源清单（59 个）
+## 源清单（60 个）
 
-### 音乐（29 个）
+### 音乐（31 个）
 
 - **世纪音乐** `4c44-music` — 世纪音乐（www.4c44.com）的歌曲、榜单、歌单与动态歌词。
 - **5nd音乐** `5nd-music` — 5nd音乐网的歌曲、榜单、歌手与专辑，带动态歌词。
@@ -45,6 +45,8 @@ track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分
 - **大米饭** `damifan-music` — 大米饭的推荐、随机、标签、歌单与搜索，曲库上万首，320kbps mp3 直接播放。
 - **24bit无损音乐** `24bit` — 
 - **MvBox点歌台** `mvbox-plugin` — MvBox点歌台（space.mvbox.cn）的可播放曲库：1654 首原创/伴奏，按 73 位歌手分组，支持搜索与 CDN 直链播放。
+- **轻轻音乐网** `bqqq-music` — 轻轻音乐网（www.bqqq.cc）的 MP3 在线试听：网易云热搜歌曲、五个歌曲榜单、首页新歌速递、歌词与直接播放。
+- **玫瑰听书网** `nvcmg` — 
 
 ### DJ音乐（5 个）
 
@@ -76,14 +78,13 @@ track / 页面的 id 统一编成 `<源 id>:<源内 id>`，聚合层拆前缀分
 - **听友听书** `tingyou` — 
 - **石头听书** `shitou` — 
 - **易听书网** `yitingshu` — 易听书网（yitingshu.com）的有声小说、分类、搜索、专辑与章节播放。
-- **99听书网** `ting99` — 99听书网（ting99.com）的有声小说、分类、搜索、专辑与章节播放。
+- **99听书网** `ting99` — 99听书网（ting99.com）的有声小说、分类、搜索、专辑与章节播放；已修正分类编号与专辑章节标题。
 - **天方听书** `tingbook` — 
 
-### 评书（3 个）
+### 评书（2 个）
 
 - **单田芳评书网** `pingshu5` — 
 - **我听评书网** `qmtsw` — 我听评书网（qmtsw.com）的评书分类、搜索、专辑章节与在线播放。
-- **娓雅评书** `wpingshu` — 
 
 ## 已知取舍
 

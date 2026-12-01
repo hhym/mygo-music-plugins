@@ -1,11 +1,12 @@
 {
   "id": "allinone-music",
   "name": "MyGo 聚合音源",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "minAppVersion": "0.1.20",
   "main": "index.js",
+  "icon": "icon.png",
   "playback": "stream",
-  "description": "把 59 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
+  "description": "把 60 个单站插件合进一个：音乐 / DJ / 听书 / 评书四类，收藏与最近播放在一处。",
   "permissions": {
     "network": [
       "*.126.net",
@@ -57,7 +58,6 @@
       "*.tingfm.com",
       "*.tingyou.fm",
       "*.tingyou8.vip",
-      "*.wpingshu.com",
       "*.www.eweizhi.com",
       "*.xmcdn.com",
       "*.yuetingba.cn",
@@ -115,6 +115,7 @@
       "img.40dj.com",
       "img.5nd.com",
       "img.flmp3.pro",
+      "img.pingshu5.net",
       "img.vvdj.com",
       "img1.kuwo.cn",
       "img2.kuwo.cn",
@@ -144,11 +145,14 @@
       "mvmp3.com",
       "new.9sky.com",
       "novelfm.com",
+      "nvcmg.com",
       "pic.qtfm.cn",
       "picsum.photos",
       "pingshu5.net",
       "pp.ting55.com",
+      "puduoduo.top",
       "qmtsw.com",
+      "res.wx.qq.com",
       "s1.htqyy.com",
       "sanjiuwang.com",
       "search.qtfm.cn",
@@ -165,7 +169,6 @@
       "tn2.72djapp.cn",
       "tx.alang.run",
       "webapi.qtfm.cn",
-      "wpingshu.com",
       "www.24bit.net",
       "www.33ve.com",
       "www.36dj.com",
@@ -176,6 +179,7 @@
       "www.85ting.com",
       "www.92kk.com",
       "www.9sky.com",
+      "www.bqqq.cc",
       "www.buguyy.top",
       "www.carsmp3.com",
       "www.dgcol.com",
@@ -399,6 +403,22 @@
       "type": "text"
     },
     {
+      "key": "kmbas.chapterOrder",
+      "label": "爱上听书 · 章节排序",
+      "help": "升序从第 1 集开始，降序从最后一集开始；专辑列表和“播放”按钮都会按这个顺序。",
+      "type": "select",
+      "options": [
+        {
+          "value": "asc",
+          "label": "升序（第 1 集 → 最后一集）"
+        },
+        {
+          "value": "desc",
+          "label": "降序（最后一集 → 第 1 集）"
+        }
+      ]
+    },
+    {
       "key": "yitingshu.transcode",
       "label": "易听书网 · 转码播放",
       "help": "部分音频为 HE-AAC，默认用本机 ffmpeg 转 AAC-LC。填 0 关闭。",
@@ -413,7 +433,7 @@
     {
       "key": "ting99.transcode",
       "label": "99听书网 · 转码播放",
-      "help": "部分音频为 HE-AAC，默认用本机 ffmpeg 转 AAC-LC。填 0 关闭。",
+      "help": "默认关闭，直接播放源 m4a。遇到 HE-AAC 无声时填 1，用本机 ffmpeg 转 AAC-LC。",
       "type": "text"
     },
     {
@@ -431,13 +451,25 @@
     {
       "key": "qmtsw.transcode",
       "label": "我听评书网 · 转码播放",
-      "help": "站点音频多为喜马拉雅 HE-AAC，应用自身解不了；默认用本机 ffmpeg 转 AAC-LC。填 0 关闭。",
+      "help": "默认用本机 ffmpeg 把章节转成 AAC-LC（qmtsw 的 m4a 实测是 HE-AAC，MyGo 无法解码，直连会缓存 0 字节后不能播放）；只有明确填 0 才直连。",
       "type": "text"
     },
     {
       "key": "qmtsw.ffmpegPath",
       "label": "我听评书网 · ffmpeg 路径",
       "help": "留空自动查找，找不到时填完整路径。",
+      "type": "text"
+    },
+    {
+      "key": "nvcmg.transcode",
+      "label": "玫瑰听书网 · 转码播放",
+      "help": "站内音频都是 HE-AAC（-aacv2-48K.m4a），部分播放器能拉到文件却没有声音。填 1（默认）用 ffmpeg 转成 MP3 播放；播放器自带 ffmpeg，不用装系统版。填 0 直接播放原始 m4a。",
+      "type": "text"
+    },
+    {
+      "key": "nvcmg.ffmpegPath",
+      "label": "玫瑰听书网 · ffmpeg 路径",
+      "help": "留空就先用播放器自带的 ffmpeg；要指定别的版本时填完整路径（Windows 例 C:\\ffmpeg\\bin\\ffmpeg.exe）。",
       "type": "text"
     }
   ],

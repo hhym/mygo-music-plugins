@@ -2,11 +2,11 @@
 
 给 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）写的第三方音源插件，按 mygo 的插件规则写：纯 ESM、`plugin.json` 声明、`playback: "stream"`、只用 `fetch` 取数据。
 
-一共 60 个，每个站点一个目录。60 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
+一共 59 个，每个站点一个目录。59 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
 
-## 插件列表（60 个）
+## 插件列表（59 个）
 
-按类型分四组：音乐 30 个、DJ音乐 5 个、听书 22 个、评书 3 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
+按类型分四组：音乐 30 个、DJ音乐 5 个、听书 22 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
 
 ### 音乐（30 个）
 
@@ -80,13 +80,12 @@
 | 21 | [99听书网](plugins/ting99/) | [www.ting99.com](https://www.ting99.com/) | `ting99` | 0.2.1 | 首页专辑卡片、24 分类与完整章节列表；默认直连 m4a，无需 ffmpeg |
 | 22 | [天方听书](plugins/tingbook/) | [www.tingbook.com](https://www.tingbook.com/) | `tingbook` | 1.2.0 | 能，音频在 `node.tingbook.com`（mp3、公开可读、Range 206）；取直链要登录态，支持微信扫码登录与「我的书架」 |
 
-### 评书（3 个）
+### 评书（2 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | [单田芳评书网](plugins/pingshu5/) | [www.pingshu5.net](http://www.pingshu5.net) | `pingshu5` | 0.2.1 | 能，首页与专辑页按专辑卡片展示；微信语音、xmcdn m4a 均支持，分类入口已屏蔽 |
 | 2 | [我听评书网](plugins/qmtsw/) | [www.qmtsw.com](https://www.qmtsw.com/) | `qmtsw` | 0.2.0 | 能，`audio.xmcdn.com` 的 m4a 默认直连；`/play/5003-0-0.html` 实测 206，884 集专辑已解析 |
-| 3 | [娓雅评书](plugins/wpingshu/) | [www.wpingshu.com](https://www.wpingshu.com/) | `wpingshu` | 0.1.0 | 能，xmcdn 的 m4a 回 206；个别老集文件已被清，换一集听 |
 
 ## 安装
 
@@ -300,10 +299,6 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 站点：http://www.pingshu5.net。0.2.1 把首页从「单集列表」改成「专辑卡片」：首页 `/`、分类 `/pbook/`、`/ykc/`、`/llr/` 都解析 `/分类/<slug>/` 专辑卡，封面在 `/uploads/` 或 `img.pingshu5.net`。专辑页 `/pbook/<slug>/`（袁阔成 `/ykc/`、连丽如 `/llr/`）取 `<h3 class="media-heading">` 书名、`media-object` 封面、`作者：`、`miaoshu` 简介，章节只取 `book-list` 块，避免把页头「最新章节」当成第一集；章节链接是 `/pbook/<id>.html`、`/ykc/<id>.html`、`/llr/<id>.html`。播放页 `<source src>` 支持两类源：微信语音 `res.wx.qq.com/voice/getvoice?mediaid=...`（无扩展名，单独放行，`audio/mp3`）和喜马拉雅 `aod.cos.tx.xmcdn.com/...m4a`（必须带当前页 Referer，`audio/x-m4a`，否则 403），两者实测都回 `206`。首页「分类」卡片区块和侧栏分类导航已按用户要求屏蔽；站内搜索走 `/plus/search.php?kwtype=0&q=`，按专辑返回。`/pbook/fsyy140h/` 实测 140 集。
 
-### 娓雅评书（wpingshu）
-
-站点：https://www.wpingshu.com/。帝国 CMS + AMP 模板的评书站，按「评书者」分人：`/stfps/` 单田芳、`/ykcps/` 袁阔成、`/llrps/` 连丽如、`/llfps/` 刘兰芳、`/tlyps/` 田连元、`/tzyps/` 田战义、`/zszps/` 张少佐（后两位常不在导航上，插件用内置表补齐）。书页 `/<分类>/<书名拼音>/`（成套的书是两段 `/llfps/llfps/plh75h/`），`<h1>` 书名、`/uploads/llr/` 封面、`评书者：`、`状态：`、`info-main-intro` 简介；章节取「目录」块（页面里另有一块「最新章节」是倒序 6 条，不能混用）。集页只有 `var articleId = "29027"`，音频号由站内脚本现算：`首位数+1` + `(articleId+250011)` + `"3"` + `末位数+3`，拼成 `/api/<号>.html` 取回 JSON 里的 `source src`（喜马拉雅 xmcdn 的 m4a，`.flv` 会被换成 `.mp3`）。站内没有可用搜索（`/search/` 一律 404），插件扫 7 个分类页建书名索引。回源 503 很频繁，页面与 `/api/` 都重试；少量老集在 xmcdn 上已回 404，只能换一集。
-
 ## 目录
 
 ```
@@ -404,11 +399,11 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ## 聚合包（`allinone/`）
 
-把全部 59 个单站插件合成一个插件（1.0.7 起包含 MvBox 点歌台、92KK 与天方听书，59 源齐了），形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
+把全部 59 个单站插件（另含未列入下表的玫瑰听书网）合成一个插件，1.0.8 起共 60 源，含 MvBox 点歌台、92KK 与天方听书，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
 
-- 目录：`allinone/`（`index.js` 约 1.6MB，59 个源各包一层 IIFE）
+- 目录：`allinone/`（`index.js` 约 1.6MB，60 个源各包一层 IIFE）
 - 插件 id：`allinone-music`，显示名「MyGo 聚合音源」，`playback: stream`
-- 侧栏五项：首页 / 音乐（29 源）/ DJ 音乐（5 源）/ 听书（22 源）/ 评书（3 源）/ 我喜欢
+- 侧栏五项：首页 / 音乐（30 源）/ DJ 音乐（5 源）/ 听书（23 源）/ 评书（2 源）/ 我喜欢
 - 编码：track 与页面的 id 一律 `<源 id>:<源内 id>`，聚合层拆前缀分发；每个源的 `host.storage`、`host.setting` 自动加 `__<源 id>.` 前缀，收藏与历史互不串味
 - 收藏 / 最近播放在聚合层统一存一份（`lib.liked` / `lib.recent` / `lib.tracks`），跨源可见
 - `permissions.network` 合并了 203 个域名（含分发图标用的 `cdn.jsdelivr.net`），`permissions.process` 合并了 ffmpeg 相关二进制，`settings` 共 29 项且 key 带源前缀（如 `85ting.transcode`、`tingbook.cookie`）
@@ -428,8 +423,8 @@ node scripts/probe-one.mjs allinone
 打包发版：
 
 ```bash
-cd allinone && zip -q -r ../dist/allinone-music-1.0.7.zip plugin.json index.js README.md icon.png locales && cd ..
-gh release create allinone-music-v1.0.7 -R hhym/mygo-music-plugins dist/allinone-music-1.0.7.zip --title "聚合音源 1.0.7：加入天方听书" --notes ...
+cd allinone && zip -q -r ../dist/allinone-music-1.0.8.zip plugin.json index.js README.md icon.png locales && cd ..
+gh release create allinone-music-v1.0.8 -R hhym/mygo-music-plugins dist/allinone-music-1.0.8.zip --title "聚合音源 1.0.8：移除娓雅评书" --notes ...
 ```
 
 ### 清风DJ音乐网（vvdj-music）

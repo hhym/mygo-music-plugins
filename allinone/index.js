@@ -19330,6 +19330,591 @@ const SRC_mvbox_plugin = (function () {
   setSetting: setSetting,
   };
 })();
+/* ===== 轻轻音乐网（bqqq-music）===== */
+const SRC_bqqq_music = (function () {
+  const host = subHost("bqqq-music");
+  // 显示名：轻轻音乐网（bqqq-music）
+  // 轻轻音乐网（https://www.bqqq.cc/）— MyGo Music 插件
+  //
+  // 站点本身是静态壳，搜索、详情、播放地址、歌词、歌单都走公开接口：
+  //   https://puduoduo.top/api.php?act=searchmusic|songdetail|musicurl|lyric|playlist
+  // 首页的「新歌速递」从 www.bqqq.cc 首页 HTML 里取，接口只作为兜底。
+
+  const SITE = "https://www.bqqq.cc";
+  const API = "https://puduoduo.top/api.php";
+  const UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const PAGE_SIZE = 60;
+  const CACHE_TTL = 5 * 60 * 1000;
+  const LATEST_TTL = 5 * 60 * 1000;
+
+  const t = (text) => host.t(text);
+
+  function fail(code, message) {
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
+  }
+
+  function wait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  const cache = new Map();
+  let latestCache = null;
+
+  function cached(key) {
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_TTL) return hit.data;
+    return null;
+  }
+
+  function keep(key, data) {
+    cache.set(key, { data, at: Date.now() });
+    if (cache.size > 80) {
+      const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) cache.delete(oldest[0]);
+    }
+  }
+
+  function queryString(params) {
+    return Object.entries(params)
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+      .join("&");
+  }
+
+  async function api(params, attempt = 0) {
+    const url = `${API}?${queryString(params)}`;
+    const hit = cached(url);
+    if (hit) return hit;
+
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          "user-agent": UA,
+          accept: "application/json,text/plain,*/*",
+          referer: `${SITE}/`,
+        },
+      });
+    } catch (error) {
+      if (attempt < 2) {
+        await wait(500 + attempt * 400);
+        return api(params, attempt + 1);
+      }
+      throw fail("unavailable", `连不上轻轻音乐网接口：${error && error.message ? error.message : error}`);
+    }
+
+    if (!response.ok) {
+      if (attempt < 2) {
+        await wait(500 + attempt * 400);
+        return api(params, attempt + 1);
+      }
+      throw fail("upstream", `轻轻音乐网接口返回 HTTP ${response.status}`);
+    }
+
+    const text = await response.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      if (attempt < 2) {
+        await wait(500 + attempt * 400);
+        return api(params, attempt + 1);
+      }
+      throw fail("unavailable", "轻轻音乐网接口返回了无法解析的内容");
+    }
+
+    if (!data || data.code !== 200) {
+      throw fail("unavailable", data && data.message ? String(data.message) : "轻轻音乐网接口暂时不可用");
+    }
+    keep(url, data);
+    return data;
+  }
+
+  function clean(value) {
+    return String(value == null ? "" : value)
+      .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&amp;/gi, "&")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function https(url) {
+    if (!url) return "";
+    let out = String(url).trim();
+    if (out.startsWith("//")) out = "https:" + out;
+    if (/^http:\/\//i.test(out)) out = "https://" + out.slice(7);
+    return out;
+  }
+
+  function artistsOf(value) {
+    const raw = Array.isArray(value) ? value : [value];
+    const names = [];
+    for (const item of raw) {
+      const text = clean(item);
+      if (!text) continue;
+      for (const name of text.split(/\s*\/\s*|\s*、\s*|\s*&\s*/)) {
+        const one = clean(name);
+        if (one && !names.includes(one)) names.push(one);
+      }
+    }
+    return names.map((name) => ({ id: "", name }));
+  }
+
+  function albumOf(name, cover) {
+    return { id: "", name: clean(name) || "未命名专辑", imageUrl: https(cover) };
+  }
+
+  function trackOf(item) {
+    const id = String((item && item.id) || "");
+    if (!id) return null;
+    const name = clean(item.name);
+    if (!name) return null;
+    return {
+      id,
+      name,
+      artists: artistsOf(item.artists || item.artist),
+      album: albumOf(item.album || name, item.picUrl || item.cover || ""),
+      duration: Number(item.duration || 0) || 0,
+      url: "",
+    };
+  }
+
+  const knownTracks = new Map();
+
+  function remember(tracks) {
+    for (const track of tracks || []) if (track && track.id) knownTracks.set(track.id, track);
+  }
+
+  function trackBy(id) {
+    return knownTracks.get(id) || stored("likedTracks", {})[id] || stored("historyTracks", {})[id] || null;
+  }
+
+  function stored(key, fallback) {
+    const value = host.storage.get(key);
+    return value === undefined || value === null ? fallback : value;
+  }
+
+  function rememberStorage(key, value) {
+    host.storage.set(key, value);
+  }
+
+  // 站点导航里的五个歌单；歌单 id 是网易云榜单 id。
+  const CHARTS = [
+    { id: "3778678", label: "Hot chart", description: "华语热歌" },
+    { id: "19723756", label: "Rising chart", description: "流行飙升" },
+    { id: "5059644681", label: "Japanese chart", description: "日语精选" },
+    { id: "2809513713", label: "Western chart", description: "欧美热歌" },
+    { id: "5059633707", label: "Rock chart", description: "摇滚精选" },
+  ];
+
+  function chartById(id) {
+    return CHARTS.find((item) => item.id === String(id)) || null;
+  }
+
+  async function playlistData(id) {
+    const data = await api({ act: "playlist", id });
+    const playlist = data && data.data;
+    if (!playlist || !Array.isArray(playlist.tracks)) {
+      throw fail("unavailable", "这个歌单暂时无法读取");
+    }
+    const tracks = playlist.tracks.map(trackOf).filter(Boolean);
+    remember(tracks);
+    return {
+      id: String(playlist.id || id),
+      name: clean(playlist.name),
+      imageUrl: https(playlist.coverImgUrl || ""),
+      description: clean(playlist.description || ""),
+      trackCount: Number(playlist.trackCount || tracks.length) || tracks.length,
+      tracks,
+    };
+  }
+
+  async function enrichCovers(tracks) {
+    const pending = (tracks || []).filter((track) => track && track.id && !track.album.imageUrl);
+    let next = 0;
+    async function worker() {
+      while (next < pending.length) {
+        const track = pending[next++];
+        try {
+          const data = await api({ act: "songdetail", id: track.id });
+          const info = (data && data.data) || {};
+          if (info.cover) track.album.imageUrl = https(info.cover);
+          if (info.name) track.name = clean(info.name);
+          if (info.artists) track.artists = artistsOf(info.artists);
+        } catch (error) {
+          // 单首详情失败不影响整个列表，缺封面就留空。
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(6, pending.length) }, worker));
+    return tracks;
+  }
+
+  async function latestTracks() {
+    if (latestCache && Date.now() - latestCache.at < LATEST_TTL) return latestCache.tracks;
+    const tracks = [];
+    try {
+      const response = await fetch(`${SITE}/`, {
+        headers: {
+          "user-agent": UA,
+          accept: "text/html,application/xhtml+xml",
+          referer: `${SITE}/`,
+        },
+      });
+      if (!response.ok) throw fail("upstream", `首页 HTTP ${response.status}`);
+      const html = await response.text();
+      const re =
+        /<a\s+href="\/player\.html\?id=(\d+)"\s+class="listen-song">([\s\S]*?)<\/a>\s*<span\s+class="listen-time">([\s\S]*?)<\/span>/gi;
+      let match;
+      const seen = new Set();
+      while ((match = re.exec(html))) {
+        const id = match[1];
+        if (seen.has(id)) continue;
+        const track = trackOf({ id, name: clean(match[2]), artists: clean(match[3]) });
+        if (track) {
+          seen.add(id);
+          tracks.push(track);
+        }
+      }
+      if (tracks.length) {
+        await enrichCovers(tracks);
+        remember(tracks);
+      }
+    } catch (error) {
+      // 首页 HTML 失败时返回空数组，首页其余部分仍然可用。
+    }
+    latestCache = { at: Date.now(), tracks };
+    return tracks;
+  }
+
+  function chartPage(chart, offset) {
+    return playlistData(chart.id).then((playlist) => {
+      const start = Math.max(0, Number(offset) || 0);
+      const page = playlist.tracks.slice(start, start + PAGE_SIZE);
+      const next = start + PAGE_SIZE < playlist.tracks.length ? start + PAGE_SIZE : 0;
+      const title = playlist.name || t(chart.label);
+      return {
+        title,
+        subtitle: `${t(chart.description)} · ${playlist.trackCount} 首`,
+        imageUrl: playlist.imageUrl,
+        description: playlist.description || `${t(chart.description)}，来自轻轻音乐网。`,
+        sections: [
+          {
+            title,
+            tracks: page,
+            morePage: next ? `chart:${chart.id}:${next}` : "",
+            pageTitle: title,
+            subtitle: next ? `第 ${Math.floor(start / PAGE_SIZE) + 1} 页` : "",
+          },
+        ],
+      };
+    });
+  }
+
+  function chartsPage() {
+    return Promise.all(
+      CHARTS.map(async (chart) => {
+        try {
+          const playlist = await playlistData(chart.id);
+          return {
+            title: playlist.name || t(chart.label),
+            subtitle: `${t(chart.description)} · ${playlist.trackCount} 首`,
+            imageUrl: playlist.imageUrl,
+            tracks: playlist.tracks.slice(0, 8),
+            morePage: `chart:${chart.id}`,
+          };
+        } catch (error) {
+          return null;
+        }
+      }),
+    ).then((sections) => {
+      const filled = sections.filter(Boolean);
+      filled.push({
+        title: t("All charts"),
+        links: CHARTS.map((chart) => ({
+          title: t(chart.label),
+          subtitle: t(chart.description),
+          page: `chart:${chart.id}`,
+        })),
+      });
+      return {
+        title: t("Charts"),
+        subtitle: "轻轻音乐网 · 网易云榜单",
+        description: "热歌、飙升、日语、欧美与摇滚五个榜单，点开即可播放。",
+        sections: filled,
+      };
+    });
+  }
+
+  async function home() {
+    const sections = [];
+    for (const chart of CHARTS.slice(0, 2)) {
+      try {
+        const playlist = await playlistData(chart.id);
+        if (playlist.tracks.length) {
+          sections.push({
+            title: playlist.name || t(chart.label),
+            subtitle: `${playlist.trackCount} 首 · ${t(chart.description)}`,
+            imageUrl: playlist.imageUrl,
+            tracks: playlist.tracks.slice(0, 12),
+            morePage: `chart:${chart.id}`,
+            pageTitle: playlist.name || t(chart.label),
+          });
+        }
+      } catch (error) {
+        // 单个榜单失败不影响首页。
+      }
+    }
+
+    const latest = await latestTracks();
+    if (latest.length) {
+      sections.push({
+        title: t("New releases"),
+        subtitle: "轻轻音乐网首页新歌速递",
+        tracks: latest.slice(0, 12),
+        morePage: "latest",
+        pageTitle: t("New releases"),
+      });
+    }
+
+    sections.push({
+      title: t("Genres"),
+      links: CHARTS.map((chart) => ({
+        title: t(chart.label),
+        subtitle: t(chart.description),
+        page: `chart:${chart.id}`,
+      })),
+    });
+
+    return {
+      title: "轻轻音乐网",
+      subtitle: "MP3 在线试听 · 搜索 · 歌单 · 歌词",
+      description: "来自 bqqq.cc 的公开接口，歌曲、榜单与搜索均可直接播放。",
+      sections,
+    };
+  }
+
+  async function browse({ page }) {
+    const raw = String(page || "").trim();
+    if (!raw || raw === "home") return home();
+    if (raw === "charts") return chartsPage();
+    if (raw === "latest") {
+      const tracks = await latestTracks();
+      return {
+        title: t("New releases"),
+        subtitle: `${tracks.length} 首`,
+        description: "轻轻音乐网首页「新歌速递」。",
+        sections: tracks.length ? [{ title: t("New releases"), tracks }] : [],
+      };
+    }
+    const match = raw.match(/^chart:(\d+)(?::(\d+))?$/);
+    if (match) {
+      const chart = chartById(match[1]);
+      if (!chart) throw fail("unavailable", "没有这个榜单");
+      return chartPage(chart, match[2] || 0);
+    }
+    return {
+      title: t("Charts"),
+      subtitle: "轻轻音乐网",
+      description: `没有找到「${raw}」，已返回榜单入口。`,
+      sections: [
+        {
+          title: t("All charts"),
+          links: CHARTS.map((chart) => ({
+            title: t(chart.label),
+            subtitle: t(chart.description),
+            page: `chart:${chart.id}`,
+          })),
+        },
+      ],
+    };
+  }
+
+  async function playlist({ id }) {
+    const raw = String(id || "").replace(/^chart:/, "").split(":")[0];
+    const chart = chartById(raw);
+    const playlist = await playlistData(raw);
+    return {
+      id: `chart:${raw}`,
+      name: playlist.name || (chart ? t(chart.label) : ""),
+      imageUrl: playlist.imageUrl,
+      description: playlist.description || (chart ? t(chart.description) : ""),
+      trackCount: playlist.trackCount,
+      tracks: playlist.tracks,
+    };
+  }
+
+  async function search({ query, kind, offset = 0 }) {
+    if ((kind || "tracks") !== "tracks") return { tracks: [], more: false };
+    const term = String(query || "").trim();
+    if (!term) return { tracks: [], more: false };
+    if (Number(offset) > 0) return { tracks: [], more: false };
+    const data = await api({ act: "searchmusic", word: term, limit: 50 });
+    const songs = (data.data && data.data.songs) || [];
+    const tracks = songs.map(trackOf).filter(Boolean);
+    remember(tracks);
+    return { tracks, more: false };
+  }
+
+  async function suggest({ query }) {
+    const term = String(query || "").trim();
+    if (!term) return [];
+    try {
+      const data = await api({ act: "searchmusic", word: term, limit: 8 });
+      return ((data.data && data.data.songs) || [])
+        .map((item) => {
+          const artist = clean(item.artists || "");
+          const name = clean(item.name || "");
+          return artist ? `${artist} - ${name}` : name;
+        })
+        .filter(Boolean)
+        .slice(0, 10);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  async function lyrics({ id }) {
+    const songId = String(id || "");
+    if (!songId) return {};
+    try {
+      const data = await api({ act: "lyric", id: songId });
+      const lrc = String((data.data && data.data.lyric) || "").trim();
+      return lrc ? { lrc } : {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  function trackFromId(id) {
+    const songId = String(id || "");
+    if (!songId) throw fail("unavailable", "缺少歌曲 id");
+    return trackBy(songId) || { id: songId, name: "", artists: [], album: { id: "", name: "", imageUrl: "" }, duration: 0 };
+  }
+
+  async function stream({ id, quality }) {
+    const songId = String(id || "");
+    if (!songId) throw fail("unavailable", "缺少歌曲 id");
+    const wanted =
+      quality === "lossless" || quality === "flac"
+        ? "lossless"
+        : quality === "high"
+          ? "exhigh"
+          : "standard";
+    const levels = wanted === "lossless" ? ["lossless", "exhigh", "standard"] : wanted === "exhigh" ? ["exhigh", "standard"] : ["standard"];
+    let lastError = null;
+    for (const level of levels) {
+      try {
+        const data = await api({ act: "musicurl", id: songId, quality: level });
+        const info = data.data || {};
+        if (!info.url) throw fail("unavailable", "接口没有返回播放地址");
+        const url = https(info.url);
+        const path = url.split("?")[0].toLowerCase();
+        const type = path.endsWith(".flac") ? "flac" : path.endsWith(".m4a") ? "m4a" : path.endsWith(".ogg") ? "ogg" : "mp3";
+        const track = trackFromId(songId);
+        if (track && track.id) {
+          track.duration = track.duration || 0;
+          knownTracks.set(track.id, track);
+        }
+        return {
+          url,
+          type,
+          size: Number(info.size || 0) || undefined,
+          headers: { referer: `${SITE}/` },
+        };
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || fail("unavailable", "这首歌暂时没有可用的音频");
+  }
+
+  function like({ id, on }) {
+    const ids = new Set(stored("liked", []));
+    const kept = stored("likedTracks", {});
+    if (on) {
+      ids.add(id);
+      const track = trackBy(id);
+      if (track) {
+        kept[id] = track;
+        rememberStorage("likedTracks", kept);
+      }
+    } else {
+      ids.delete(id);
+    }
+    rememberStorage("liked", [...ids]);
+  }
+
+  function isLiked({ ids }) {
+    const liked = new Set(stored("liked", []));
+    return Object.fromEntries(ids.map((id) => [id, liked.has(id)]));
+  }
+
+  function liked({ offset = 0 }) {
+    const ids = stored("liked", []).slice().reverse();
+    const data = stored("likedTracks", {});
+    const tracks = ids.map((id) => data[id]).filter(Boolean).slice(offset, offset + PAGE_SIZE);
+    return { tracks, more: ids.length > offset + PAGE_SIZE };
+  }
+
+  function played({ id }) {
+    const history = stored("history", []).filter((entry) => entry !== id);
+    history.push(id);
+    rememberStorage("history", history.slice(-40));
+    const track = knownTracks.get(id);
+    if (track) {
+      const data = stored("historyTracks", {});
+      data[id] = track;
+      const ids = new Set(history.slice(-40));
+      for (const key of Object.keys(data)) if (!ids.has(key)) delete data[key];
+      rememberStorage("historyTracks", data);
+    }
+  }
+
+  function recent() {
+    const ids = stored("history", []).slice().reverse();
+    const data = stored("historyTracks", {});
+    return ids.map((id) => data[id] || knownTracks.get(id)).filter(Boolean).slice(0, 20);
+  }
+
+  return {
+  home: home,
+  browse: browse,
+  album: null,
+  artist: null,
+  playlist: playlist,
+  playlists: null,
+  charts: null,
+  song: null,
+  search: search,
+  suggest: suggest,
+  lyrics: lyrics,
+  stream: stream,
+  like: like,
+  isLiked: isLiked,
+  liked: liked,
+  played: played,
+  recent: recent,
+  savedAlbums: null,
+  saveAlbum: null,
+  stations: null,
+  stationNext: null,
+  setSetting: null,
+  };
+})();
 /* ===== DJ024电音（dj024-music）===== */
 const SRC_dj024_music = (function () {
   const host = subHost("dj024-music");
@@ -25920,7 +26505,11 @@ const SRC_85ting = (function () {
   }
   async function transcode(url, path, referer) {
     if (typeof host.spawn !== "function") throw new Error("host.spawn is not available");
-    let last = "";
+    // 分两类保留报错：ffmpeg 真跑起来了但转码失败（带它自己的 stderr，最有用），
+    // 以及压根没启动（找不到 / 被权限拒）。别让后面一个「路径不存在」把前面
+    // 真正的 ffmpeg 报错盖掉。
+    let launched = "";
+    let early = "";
     for (const bin of candidates()) {
       let p;
       try {
@@ -25931,19 +26520,21 @@ const SRC_85ting = (function () {
           "-vn", "-c:a", "aac", "-b:a", "64k",
           "-movflags", "+faststart", path,
         ]);
-      } catch (e) { last = `${bin}: ${e}`; continue; }
-      if (!p) { last = `${bin}: spawn refused`; continue; }
+      } catch (e) { early = early || `${bin}: ${e}`; continue; }
+      if (!p) { early = early || `${bin}: spawn refused`; continue; }
       let code = 0;
-      try { code = await p.wait(); } catch (e) { last = `${bin}: ${e}`; continue; }
+      try { code = await p.wait(); } catch (e) { early = early || `${bin}: ${e}`; continue; }
       let said = "";
       try { said = (await p.errorOutput()) || ""; } catch {}
       if (code === undefined || code === null || code === 0) {
         if (!said) return;
       }
-      last = `${bin}: ${String(said).trim().slice(0, 160) || `exit ${code}`}`;
-      console.log(`ffmpeg attempt failed — ${last}`);
+      const msg = `${bin}: ${String(said).trim().slice(0, 160) || `exit ${code}`}`;
+      // 优先记住带 ffmpeg 自己 stderr 的那条；都没有 stderr 时记住第一条退出码。
+      if (said.trim() || !launched) launched = msg;
+      console.log(`ffmpeg attempt failed — ${msg}`);
     }
-    throw new Error(last || "ffmpeg not found");
+    throw new Error(launched || early || "ffmpeg not found");
   }
 
   async function stream({ id } = {}) {
@@ -26885,6 +27476,7 @@ const SRC_gkbasic = (function () {
 /* ===== 爱上听书（kmbas）===== */
 const SRC_kmbas = (function () {
   const host = subHost("kmbas");
+
   // 显示名：爱上听书（kmbas）
   const CFG = {
     id: "kmbas",
@@ -26894,6 +27486,7 @@ const SRC_kmbas = (function () {
     subtitle: "有声小说、评书",
   };
 
+  const NAME = CFG.name;
   const BASE = CFG.base;
   const REFERER = BASE + "/";
   const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
@@ -26906,6 +27499,7 @@ const SRC_kmbas = (function () {
 
   const pageCache = new Map();
   const knownTracks = new Map();
+  const knownAlbums = new Map();
 
   function fail(code, message) { const e = new Error(message || code); e.code = code; return e; }
   function stored(k, f) { const v = host.storage.get(k); return v === undefined || v === null ? f : v; }
@@ -26924,19 +27518,45 @@ const SRC_kmbas = (function () {
     if (x.startsWith("/")) return BASE + x;
     return x;
   }
+  function relative(u) {
+    if (!u) return "";
+    const x = String(u).trim();
+    if (x.startsWith(BASE)) return x.slice(BASE.length) || "/";
+    return x;
+  }
   function attr(tag, name) {
     const r = new RegExp(name + "\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i");
-    const m = r.exec(tag);
+    const m = r.exec(String(tag || ""));
     return m ? (m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]) : "";
   }
-  function imageFrom(html) {
-    for (const m of [...String(html).matchAll(/<img\b([^>]*?)>/gi)]) {
-      const src = attr(m[0], "data-original") || attr(m[0], "data-src") || attr(m[0], "src");
+  function imageFrom(block) {
+    const tags = [...String(block || "").matchAll(/<(?:img|mip-img)\b([^>]*?)>/gi)];
+    for (let i = 0; i < tags.length; i++) {
+      const src = attr(tags[i][1], "data-original") || attr(tags[i][1], "data-src") || attr(tags[i][1], "src");
       if (src && !/none|blank|loading|lazy\.gif|placeholder|load\.png/i.test(src)) {
-        const a = absolute(src);
-        if (/\.(jpg|jpeg|png|webp)/i.test(a) || /xmcdn|img/i.test(a)) return a;
+        const a = absolute(src).replace(/^http:\/\//i, "https://");
+        if (/\.(jpg|jpeg|png|webp)/i.test(a) || /xmcdn|pingshu5|img/i.test(a)) return a;
       }
     }
+    return "";
+  }
+  function makeAlbum(path, name, imageUrl) {
+    return {
+      id: "album:" + path,
+      name: clean(name) || "未命名专辑",
+      imageUrl: absolute(imageUrl),
+      artists: [],
+      path: path,
+    };
+  }
+  function rememberAlbums(list) { for (const a of list || []) if (a && a.id) knownAlbums.set(String(a.id), a); }
+  function albumBy(id) { return knownAlbums.get(String(id || "")) || null; }
+  function albumPathOf(raw) {
+    let s = String(raw || "").trim();
+    if (s.startsWith("album:")) s = s.slice(6);
+    if (detailRe.test(s)) return s;
+    const a = albumBy(raw);
+    if (a && detailRe.test(a.path)) return a.path;
     return "";
   }
   function makeTrack(id, name, extra) {
@@ -26990,25 +27610,27 @@ const SRC_kmbas = (function () {
     return text;
   }
 
-  function cardList(page, limit) {
+  /* ---------------------------------------------------------------- 专辑卡片 */
+
+  function parseAlbumCards(page, limit) {
     const s = String(page || "");
     const out = [];
     const seen = new Set();
-    for (const m of s.matchAll(/<a\b([^>]*)>([\s\S]{0,400}?)<\/a>/gi)) {
+    for (const m of s.matchAll(/<a\b([^>]*)>([\s\S]{0,520}?)<\/a>/gi)) {
       const tag = m[1] || "";
       const href = attr(tag, "href");
       if (!href) continue;
-      const path = href.startsWith("http") ? (href.indexOf(BASE) === 0 ? href.slice(BASE.length) : "") : href;
-      if (!path || !detailRe.test(path) || seen.has(path)) continue;
+      const path = relative(href);
+      if (!detailRe.test(path) || seen.has(path)) continue;
       const name = clean(attr(tag, "title") || (m[2].match(/class="name"[^>]*>([^<]+)</) || [])[1] || m[2]);
-      if (!name || name.length < 2 || name.length > 70) continue;
-      if (/^(首页|分类|搜索|全部|更多|下一页|上一页|播放|收听|下载|排行)$/.test(name)) continue;
+      if (!name || name.length < 2 || name.length > 80) continue;
+      if (/^(首页|分类|搜索|全部|更多|下一页|上一页|播放|收听|下载|排行|立即播放)$/.test(name)) continue;
+      const block = s.slice(Math.max(0, (m.index || 0) - 360), Math.min(s.length, (m.index || 0) + 520));
+      const cover = imageFrom(m[2]) || imageFrom(block);
+      const album = makeAlbum(path, name, cover);
       seen.add(path);
-      const around = s.slice(Math.max(0, (m.index || 0) - 400), Math.min(s.length, (m.index || 0) + 400));
-      const cover = imageFrom(around);
-      const track = makeTrack(path, name, { album: { id: path, name: CFG.name, imageUrl: cover } });
-      knownTracks.set(String(track.id), track);
-      out.push(track);
+      knownAlbums.set(album.id, album);
+      out.push(album);
       if (limit && out.length >= limit) break;
     }
     return out;
@@ -27027,6 +27649,7 @@ const SRC_kmbas = (function () {
       if (CFG.details.indexOf(prefix.slice(1)) >= 0) continue;
       const name = clean(m[2]);
       if (!name || name.length < 2 || name.length > 8) continue;
+      if (/更多|›|»|‹|«|>/.test(name)) continue;
       if (/^(首页|搜索|排行|全部|更多|下一页|上一页|登录|注册|最新|热门)$/.test(name)) continue;
       const key = prefix + "/" + mm[2];
       if (seen.has(key)) continue;
@@ -27039,56 +27662,134 @@ const SRC_kmbas = (function () {
   let catCache = null;
   async function categories() {
     if (catCache) return catCache;
-    const cats = catList(await html(CFG.homePath || "/"));
+    const cats = catList(await html("/"));
     if (cats.length) catCache = cats;
     return cats;
   }
 
-  function catLinks() {
-    return [];
+  /* ---------------------------------------------------------------- 专辑详情 */
+
+  function parseAlbumPage(page, path) {
+    const s = String(page || "");
+    const title = clean(
+      (s.match(/<h3[^>]*class="[^"]*title[^"]*"[^>]*>([\s\S]*?)<\/h3>/i) || [])[1] ||
+      (s.match(/<title>《(.+?)》/) || [])[1] ||
+      (s.match(/<em>([^<]{2,60})<\/em>/) || [])[1] ||
+      ""
+    ).replace(/(全集)?在线收听.*$/g, "").trim();
+
+    const thumb = (s.match(/class="stui-content__thumb"[\s\S]{0,900}/i) || [])[0] || "";
+    const cover = imageFrom(thumb) || imageFrom(s);
+
+    const anchor = clean(
+      (s.match(/主演：<\/span>(?:<a[^>]*>)?([^<]{1,24})/) || [])[1] ||
+      (s.match(/播讲：<\/span>(?:<a[^>]*>)?([^<]{1,24})/) || [])[1] ||
+      (s.match(/主播[:：]<\/?[^>]*>([^<]{1,24})/) || [])[1] ||
+      ""
+    );
+    const author = clean(
+      (s.match(/作者：<\/span>(?:<a[^>]*>)?([^<]{1,24})/) || [])[1] ||
+      ""
+    );
+    const type = clean((s.match(/类型：<\/span>([^<]{1,20})/) || [])[1] || "");
+    const descBlock = (s.match(/<div[^>]*class="stui-content__desc"[^>]*>([\s\S]*?)<\/div>/i) || [])[1] ||
+      (s.match(/<p[^>]*class="[^"]*desc[^"]*"[^>]*>([\s\S]*?)<\/p>/i) || [])[1] || "";
+    const desc = clean(descBlock).replace(/^介绍[：:]\s*/i, "");
+
+    const albumId = "album:" + path;
+    const album = {
+      id: albumId,
+      name: title || "未命名专辑",
+      imageUrl: cover,
+      artists: anchor ? [{ id: "", name: anchor }] : [],
+      description: [desc, anchor ? "播讲：" + anchor : "", author ? "作者：" + author : "", type ? "类型：" + type : ""].filter(Boolean).join("\n"),
+      path: path,
+    };
+
+    const tracks = [];
+    const seen = new Set();
+    const listBlocks = [...s.matchAll(/<ul[^>]*class="[^"]*stui-content__playlist[^"]*"[^>]*>([\s\S]*?)<\/ul>/gi)].map((m) => m[1]);
+    for (const block of listBlocks) {
+      for (const m of block.matchAll(/<a\b([^>]*)>([\s\S]{0,180}?)<\/a>/gi)) {
+        const href = attr(m[1] || "", "href");
+        const p = relative(href);
+        if (!playRe.test(p) || seen.has(p)) continue;
+        const name = clean(attr(m[1] || "", "title") || m[2]);
+        if (!name || /^(立即播放|播放|收听)$/.test(name)) continue;
+        seen.add(p);
+        tracks.push(makeTrack(p, name, {
+          album: { id: albumId, name: album.name, imageUrl: cover },
+          artists: anchor ? [{ id: "", name: anchor }] : [],
+        }));
+      }
+    }
+    return { album: album, tracks: tracks };
+  }
+
+  function cnToNumber(text) {
+    const digits = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+    const units = { 十: 10, 百: 100, 千: 1000, 万: 10000 };
+    let total = 0, section = 0, digit = 0;
+    for (const ch of String(text || "")) {
+      if (digits[ch] !== undefined) digit = digits[ch];
+      else if (units[ch] !== undefined) {
+        const unit = units[ch];
+        if (unit === 10000) {
+          total += (section + digit) * unit;
+          section = 0;
+          digit = 0;
+        } else {
+          section += (digit || 1) * unit;
+          digit = 0;
+        }
+      }
+    }
+    return total + section + digit;
+  }
+  function chapterNo(track) {
+    const byName = /第\s*([0-9]+|[零〇一二三四五六七八九十百千万两]+)\s*[章回集话]/i.exec(String((track && track.name) || ""));
+    if (byName) {
+      const raw = byName[1];
+      const n = /^[0-9]+$/.test(raw) ? Number(raw) : cnToNumber(raw);
+      if (n) return n;
+    }
+    const byPath = /^\/play\/[0-9]+-[0-9]+-([0-9]+)\.html$/.exec(String((track && track.id) || ""));
+    return byPath ? Number(byPath[1]) : null;
+  }
+  function chapterOrder() {
+    const v = typeof host.setting === "function" ? String(host.setting("chapterOrder") || "") : "";
+    return v.toLowerCase() === "desc" ? "desc" : "asc";
+  }
+  function orderedTracks(list) {
+    const src = list || [];
+    const pos = new Map(src.map((t, i) => [t.id, i]));
+    const asc = src.slice().sort((a, b) => {
+      const x = chapterNo(a), y = chapterNo(b);
+      if (x === null || y === null) return (pos.get(a.id) || 0) - (pos.get(b.id) || 0);
+      return x - y;
+    });
+    return chapterOrder() === "desc" ? asc.reverse() : asc;
   }
 
   async function bookInfo(path) {
-    const page = await html(path);
-    const title = clean(
-      (page.match(/<title>《(.+?)》/) || [])[1] ||
-      (page.match(/<em>([^<]{2,60})<\/em>/) || [])[1] ||
-      ""
-    );
-    const cover = imageFrom(page) || (page.match(/https?:\/\/imagev2\.xmcdn\.com[^\s"'<>]+\.(?:jpg|png|webp)/i) || [])[0] || "";
-    const anchor = clean((page.match(/播讲：<\/span>(?:<a[^>]*>)?([^<]{1,20})/) || [])[1] || (page.match(/主播[:：]<\/?[^>]*>([^<]{1,20})/) || [])[1] || "");
-    const author = clean((page.match(/作者：<\/span>(?:<a[^>]*>)?([^<]{1,20})/) || [])[1] || "");
-    const type = clean((page.match(/类型：<\/span>([^<]{1,12})/) || [])[1] || "");
-    const desc = clean((page.match(/<meta\s+name="description"\s+content="([^"]+)"/i) || [])[1] || "");
-    const chapters = [];
-    const seen = new Set();
-    for (const m of page.matchAll(/<a\b([^>]*)>([\s\S]{0,120}?)<\/a>/gi)) {
-      const href = attr(m[1] || "", "href");
-      if (!href) continue;
-      const p = href.startsWith("http") ? (href.indexOf(BASE) === 0 ? href.slice(BASE.length) : "") : href;
-      if (!playRe.test(p) || seen.has(p)) continue;
-      seen.add(p);
-      const name = clean(m[2]);
-      if (!name) continue;
-      chapters.push({ path: p, name: name });
-    }
-    return { title: title || "未命名", cover: absolute(cover), anchor: anchor, author: author, type: type, desc: desc, chapters: chapters };
+    return parseAlbumPage(await html(path), path);
   }
 
-  function chaptersToTracks(path, info) {
-    const albumId = path;
-    return info.chapters.map((c, i) =>
-      makeTrack(c.path, c.name || "第 " + (i + 1) + " 集", {
-        album: { id: albumId, name: info.title, imageUrl: info.cover },
-        artists: info.anchor ? [{ name: info.anchor, id: "" }] : [],
-      })
-    );
-  }
+  /* ---------------------------------------------------------------- 播放 */
 
   async function audioOf(path) {
     const page = await html(path);
     const now = (page.match(/var\s+now\s*=\s*["']([^"']+)["']/) || [])[1];
     if (now) return { url: absolute(now), referer: BASE + path };
+    const iframe = (page.match(/<mip-iframe[^>]*src="([^"]+)"/i) || [])[1] || "";
+    if (iframe) {
+      const q = (iframe.match(/[?&]url=([^&"']+)/i) || [])[1] || "";
+      if (q) {
+        let decoded = q;
+        try { decoded = decodeURIComponent(q); } catch (e) {}
+        if (decoded && /\.(m4a|mp3)(?:$|[?#])/i.test(decoded)) return { url: absolute(decoded), referer: BASE + path };
+      }
+    }
     const audios = [...page.matchAll(/https?:\/\/[^\s"'<>\\]+\.(?:m4a|mp3)(?:\?[^\s"'<>\\]*)?/gi)].map((m) => m[0]);
     const uniq = [];
     for (const a of audios) if (uniq.indexOf(a) < 0) uniq.push(a);
@@ -27106,12 +27807,23 @@ const SRC_kmbas = (function () {
     const cats = await categories();
     const items = [];
     const seen = new Set();
+    try {
+      for (const a of parseAlbumCards(await html("/"), 60)) {
+        if (!seen.has(a.id)) {
+          seen.add(a.id);
+          items.push({ id: a.id, name: a.name, imageUrl: a.imageUrl || "" });
+        }
+      }
+    } catch (e) { /* 首页失败不影响索引 */ }
     for (const c of cats.slice(0, 8)) {
       for (let page = 1; page <= 2; page++) {
         try {
           const path = page === 1 ? c.prefix + "/" + c.tid + ".html" : c.prefix + "/" + c.tid + "-" + page + ".html";
-          const list = cardList(await html(path), 30);
-          for (const t of list) if (!seen.has(t.id)) { seen.add(t.id); items.push({ id: t.id, name: t.name, imageUrl: t.album && t.album.imageUrl }); }
+          const list = parseAlbumCards(await html(path), 30);
+          for (const a of list) if (!seen.has(a.id)) {
+            seen.add(a.id);
+            items.push({ id: a.id, name: a.name, imageUrl: a.imageUrl || "" });
+          }
         } catch (e) { /* 单页失败不影响索引 */ }
       }
     }
@@ -27121,21 +27833,22 @@ const SRC_kmbas = (function () {
 
   async function search(args) {
     const query = String((args && args.query) || "").trim();
-    const kind = (args && args.kind) || "tracks";
+    const kind = (args && args.kind) || "albums";
     const offset = Number((args && args.offset) || 0);
-    if (kind !== "tracks" && kind !== "track") return { tracks: [], more: false };
-    if (!query) return { tracks: [], more: false };
-    if (/\d{2,}/.test(query) && query.length < 4) {
-      return { tracks: [], more: false };
-    }
+    if (kind && kind !== "albums" && kind !== "album" && kind !== "all") return { tracks: [], albums: [], more: false };
+    if (!query) return { tracks: [], albums: [], more: false };
     const items = await scanIndex();
     const core = query.replace(/[《》\s]/g, "").toLowerCase();
     const hits = items
       .filter((it) => it.name.replace(/\s/g, "").toLowerCase().indexOf(core) >= 0)
       .slice(0, 60);
-    const tracks = hits.map((it) => makeTrack(it.id, it.name, { album: { id: it.id, name: CFG.name, imageUrl: it.imageUrl || "" } }));
-    remember(tracks);
-    return { tracks: tracks.slice(offset, offset + 20), more: tracks.length > offset + 20 };
+    const albums = hits.map((it) => {
+      const a = makeAlbum(it.id.slice(6), it.name, it.imageUrl || "");
+      knownAlbums.set(a.id, a);
+      return a;
+    });
+    rememberAlbums(albums);
+    return { albums: albums.slice(offset, offset + 20), tracks: [], more: albums.length > offset + 20 };
   }
 
   function suggest(args) {
@@ -27149,62 +27862,47 @@ const SRC_kmbas = (function () {
   /* ---------------------------------------------------------------- views */
 
   async function home() {
-    const page = await html(CFG.homePath || "/");
-    const list = cardList(page, 40);
-    const cats = catList(page);
-    if (cats.length) catCache = cats;
-    remember(list);
-    const sections = [];
-    if (list.length) sections.push({ title: "最新更新", tracks: list, pageTitle: CFG.name });
-    if (cats.length) sections.push({ title: "分类", links: cats.map((c) => ({ title: c.name, page: "cat:" + c.prefix + ":" + c.tid + ":1" })) });
-    return { title: CFG.name, subtitle: CFG.subtitle, sections: sections };
+    const page = await html("/");
+    const albums = parseAlbumCards(page, 60);
+    rememberAlbums(albums);
+    if (!albums.length) throw fail("unavailable", "首页没有解析到专辑，站点可能改版或暂时不可用");
+    return {
+      title: NAME,
+      subtitle: CFG.subtitle,
+      sections: [{ title: "最新更新", albums: albums, pageTitle: NAME }],
+    };
   }
 
   async function browse(args) {
     const raw = String((args && args.page) || "");
     const cats = await categories();
     const links = cats.map((c) => ({ title: c.name, page: "cat:" + c.prefix + ":" + c.tid + ":1" }));
-    if (!raw || raw === "categories") return { title: CFG.name + "分类", sections: [{ title: "分类", links: links }] };
+    if (!raw || raw === "categories") return { title: NAME + "分类", sections: [{ title: "分类", links: links }] };
     const m = /^cat:(\/[a-z0-9]+):([0-9]+):([0-9]+)$/.exec(raw);
     if (!m) throw fail("unavailable", "没有这个页面");
     const prefix = m[1], tid = m[2], pageNo = Number(m[3]) || 1;
     const name = (cats.find((c) => c.prefix === prefix && c.tid === tid) || {}).name || "分类";
     const path = pageNo === 1 ? prefix + "/" + tid + ".html" : prefix + "/" + tid + "-" + pageNo + ".html";
-    const list = cardList(await html(path), 40);
-    const next = pageNo < 40 && list.length >= 10 ? [{ title: "下一页", page: "cat:" + prefix + ":" + tid + ":" + (pageNo + 1) }] : [];
+    const albums = parseAlbumCards(await html(path), 60);
+    rememberAlbums(albums);
+    const next = pageNo < 40 && albums.length >= 10 ? [{ title: "下一页", page: "cat:" + prefix + ":" + tid + ":" + (pageNo + 1) }] : [];
     return {
       title: name,
-      subtitle: CFG.name + " · 第 " + pageNo + " 页",
-      sections: [{ title: name, tracks: list }].concat(next.length ? [{ title: "更多", links: next.concat(links.slice(0, 6)) }] : [{ title: "分类", links: links }]),
+      subtitle: NAME + " · 第 " + pageNo + " 页",
+      sections: [{ title: name, albums: albums, pageTitle: name }].concat(next.length ? [{ title: "更多", links: next }] : []),
     };
   }
 
   async function album(args) {
-    let key = String((args && args.id) || "");
-    if (!key.startsWith("/")) {
-      const t = trackBy(key);
-      if (t) key = t.id;
-    }
-    if (!key.startsWith("/")) throw fail("invalid", "没有这本专辑");
-    const info = await bookInfo(key);
-    const tracks = chaptersToTracks(key, info);
+    const raw = String((args && args.id) || "");
+    const path = albumPathOf(raw);
+    if (!path) throw fail("invalid", "没有这本专辑");
+    const info = await bookInfo(path);
+    if (!info.tracks.length) throw fail("unavailable", "这本专辑没有解析到章节");
+    const tracks = orderedTracks(info.tracks);
     remember(tracks);
-    const notes = [
-      info.anchor ? "播讲：" + info.anchor : "",
-      info.author ? "作者：" + info.author : "",
-      info.type ? "类型：" + info.type : "",
-      info.chapters.length ? "共 " + info.chapters.length + " 集" : "",
-    ].filter(Boolean).join(" · ");
-    return {
-      album: {
-        id: key,
-        name: info.title,
-        imageUrl: info.cover || undefined,
-        artists: info.anchor ? [{ name: info.anchor }] : undefined,
-        description: [info.desc, notes].filter(Boolean).join("\n"),
-      },
-      tracks: tracks,
-    };
+    rememberAlbums([info.album]);
+    return { album: info.album, tracks: tracks };
   }
 
   async function stream(args) {
@@ -27213,13 +27911,19 @@ const SRC_kmbas = (function () {
     if (!path.startsWith("/")) {
       const t = trackBy(raw);
       if (t) path = t.id;
+      else {
+        const ap = albumPathOf(raw);
+        if (ap) path = ap;
+      }
     }
     if (!path.startsWith("/")) throw fail("invalid", "没有这一集");
     let target = path;
     if (!playRe.test(path)) {
-      const info = await bookInfo(path);
-      if (!info.chapters.length) throw fail("unavailable", "这本书没有可播的章节");
-      target = info.chapters[0].path;
+      const key = albumPathOf(path);
+      if (!key) throw fail("invalid", "没有这本专辑");
+      const info = await bookInfo(key);
+      if (!info.tracks.length) throw fail("unavailable", "这本书没有可播的章节");
+      target = orderedTracks(info.tracks)[0].id;
     }
     const audio = await audioOf(target);
     if (!audio) throw fail("unavailable", "播放页里没有找到音频地址");
@@ -31474,7 +32178,7 @@ const SRC_yitingshu = (function () {
 /* ===== 99听书网（ting99）===== */
 const SRC_ting99 = (function () {
   const host = subHost("ting99");
-  const SITE = {"id": "ting99", "name": "99听书网", "base": "https://www.ting99.com", "homePath": "/", "categories": [{"name": "玄幻", "path": "/fenlei/1.html"}, {"name": "言情", "path": "/fenlei/2.html"}, {"name": "都市", "path": "/fenlei/3.html"}, {"name": "恐怖", "path": "/fenlei/4.html"}, {"name": "惊悚", "path": "/fenlei/5.html"}, {"name": "推理", "path": "/fenlei/6.html"}, {"name": "武侠", "path": "/fenlei/7.html"}, {"name": "历史", "path": "/fenlei/8.html"}, {"name": "军事", "path": "/fenlei/9.html"}, {"name": "穿越", "path": "/fenlei/10.html"}, {"name": "科幻", "path": "/fenlei/11.html"}, {"name": "网游", "path": "/fenlei/12.html"}, {"name": "评书", "path": "/fenlei/13.html"}, {"name": "戏曲", "path": "/fenlei/14.html"}, {"name": "笑话", "path": "/fenlei/15.html"}, {"name": "儿童", "path": "/fenlei/16.html"}, {"name": "财经", "path": "/fenlei/17.html"}, {"name": "广播", "path": "/fenlei/18.html"}, {"name": "诗歌", "path": "/fenlei/19.html"}, {"name": "文学", "path": "/fenlei/20.html"}, {"name": "粤语", "path": "/fenlei/21.html"}, {"name": "经典", "path": "/fenlei/22.html"}, {"name": "相声小品", "path": "/fenlei/23.html"}, {"name": "百家讲坛", "path": "/fenlei/24.html"}], "search": {"method": "POST", "path": "/search.php", "field": "searchword"}};
+  const SITE = {"id": "ting99", "name": "99听书网", "base": "https://www.ting99.com", "homePath": "/", "categories": [{"name": "玄幻", "path": "/fenlei/1.html"}, {"name": "言情", "path": "/fenlei/2.html"}, {"name": "都市", "path": "/fenlei/3.html"}, {"name": "恐怖", "path": "/fenlei/4.html"}, {"name": "惊悚", "path": "/fenlei/5.html"}, {"name": "推理", "path": "/fenlei/6.html"}, {"name": "武侠", "path": "/fenlei/7.html"}, {"name": "历史", "path": "/fenlei/8.html"}, {"name": "军事", "path": "/fenlei/9.html"}, {"name": "穿越", "path": "/fenlei/10.html"}, {"name": "科幻", "path": "/fenlei/11.html"}, {"name": "网游", "path": "/fenlei/12.html"}, {"name": "评书", "path": "/fenlei/13.html"}, {"name": "戏曲", "path": "/fenlei/14.html"}, {"name": "笑话", "path": "/fenlei/15.html"}, {"name": "儿童", "path": "/fenlei/16.html"}, {"name": "财经", "path": "/fenlei/28.html"}, {"name": "广播", "path": "/fenlei/29.html"}, {"name": "诗歌", "path": "/fenlei/30.html"}, {"name": "文学", "path": "/fenlei/31.html"}, {"name": "相声小品", "path": "/fenlei/32.html"}, {"name": "粤语", "path": "/fenlei/33.html"}, {"name": "百家讲坛", "path": "/fenlei/34.html"}, {"name": "经典", "path": "/fenlei/35.html"}], "search": {"method": "POST", "path": "/search.php", "field": "searchword"}};
 
   const BASE = SITE.base;
   const NAME = SITE.name;
@@ -31598,12 +32302,9 @@ const SRC_ting99 = (function () {
   async function home() {
     const html = await fetchText(SITE.homePath || "/");
     const list = parseCards(html).slice(0, 30);
-    const cats = parseCats(html).slice(0, 30);
     if (!list.length) throw fail("unavailable", "首页没有解析到内容，源站可能改版");
     remember(list);
-    const sections = [{ title: "最新推荐", albums: list }];
-    if (cats.length) sections.push({ title: "分类", links: cats.map((c) => ({ title: c.name, page: `cat:${encodeURIComponent(c.name + "|" + (c.path || ""))}:1` })) });
-    return { title: NAME, subtitle: "有声小说 · 评书", sections };
+    return { title: NAME, subtitle: "有声小说 · 评书", sections: [{ title: "最近更新", albums: list }] };
   }
 
   function parseCatPage(raw) {
@@ -31622,7 +32323,13 @@ const SRC_ting99 = (function () {
     let path = cat.path;
     if (cat.page > 1) path = path.replace(/(\.html|\/)$/, `-${cat.page}$1`).replace(/-1\.html$/, ".html");
     const html = await fetchText(path);
-    const list = parseCards(html);
+    const at = html.indexOf('class="clist"');
+    let scope = html;
+    if (at >= 0) {
+      const end = html.indexOf("</ul>", at);
+      scope = html.slice(at, end > 0 ? end : at + 5000);
+    }
+    const list = parseCards(scope);
     remember(list);
     return { title: cat.name, subtitle: `第 ${cat.page} 页`, sections: [{ title: `${cat.name} · 第 ${cat.page} 页`, albums: list }] };
   }
@@ -31667,21 +32374,28 @@ const SRC_ting99 = (function () {
     /href=['"](\/book\/[0-9]+\/[0-9]+\.html)['"][^>]*>([\s\S]*?)<\/a>/gi,
     /href=['"](\/yun\/[0-9]+-0-[0-9]+\.html)['"][^>]*>([\s\S]*?)<\/a>/gi,
   ];
+  function trackName(raw, index) {
+    let nm = clean(raw)
+      .replace(/https?:\/\/[^\s<>"']+/gi, "")
+      .replace(/\b(?:m4a|mp3|aac)(?:\?[^\s]*)?$/gi, "")
+      .replace(/^.*?章节[_-]/, "").replace(/在线收听$/, "").trim();
+    if (!nm || /^(开始收听|立即播放|播放|下载|查看全部章节|上一集|下一集|上一页|下一页)$/.test(nm)) return `第 ${index + 1} 集`;
+    return nm;
+  }
   function parseTracks(html, bid, name, cover, speaker) {
     const tracks = []; const seen = new Set();
-    for (const re of TRACK_RES) {
+    const blocks = [...String(html || "").matchAll(/<ul[^>]*class="[^"]*(?:compress|playlist|booklist)[^"]*"[^>]*>([\s\S]*?)<\/ul>/gi)].map((m) => m[1]);
+    const scopes = blocks.length ? blocks : [String(html || "")];
+    for (const body of scopes) for (const re of TRACK_RES) {
       re.lastIndex = 0; let m;
-      while ((m = re.exec(html))) {
+      while ((m = re.exec(body))) {
         const link = m[1];
         if (seen.has(link)) continue;
         if (bid && !link.includes(`/${bid}/`) && !link.includes(`-${bid}-`) && !new RegExp(`/${bid}-`).test(link) && !new RegExp(`/${bid}/`).test(link)) continue;
         seen.add(link);
         const tag = m[0].slice(0, m[0].indexOf(">") + 1);
         const title = (tag.match(/title=["']([^"']*)["']/) || [])[1] || "";
-        let nm = clean(title) || clean(m[2]) || `第 ${tracks.length + 1} 集`;
-        nm = nm.replace(/^.*?章节[_-]/, "").replace(/在线收听$/, "").trim();
-        if (nm === "开始收听") nm = `第 ${tracks.length + 1} 集`;
-        else if (/^(立即播放|播放|下载|查看全部章节)$/.test(nm)) continue;
+        const nm = trackName(title || m[2], tracks.length);
         tracks.push({ id: link, name: nm, artists: speaker ? [{ id: "", name: speaker }] : [], album: { id: `album:${bid}`, name, imageUrl: cover }, duration: 0 });
       }
     }
@@ -31694,7 +32408,7 @@ const SRC_ting99 = (function () {
     const html = await fetchText(path);
     let name = clean((html.match(/<h1[^>]*>([^<]*)/i) || [])[1]);
     if (!name) name = clean((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]).split(/[-_|]/)[0];
-    name = name.replace(/有声小说|全集/g, "").trim();
+    name = name.replace(/有声小说|全集/g, "").replace(/\s*文\/.*$/g, "").trim();
     const parsedCover = abs((html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i) || html.match(/<img[^>]+(?:class="(?:imgd|lazyload|imga|bookimg)"|data-original|data-src)[^>]+(?:src|data-original|data-src)="([^"]+)"/i) || html.match(/<img[^>]+src="([^"]+)"/i) || [])[1] || "");
     const cover = (known.get(id) && known.get(id).imageUrl) || parsedCover;
     const speaker = clean((html.match(/(?:播音|演播|主播)[：:]\s*(?:<[^>]+>)*\s*([^<<\s]{1,20})/i) || [])[1] || "");
@@ -31717,6 +32431,7 @@ const SRC_ting99 = (function () {
 
   function decodeNow(s) { return String(s || "").split("*").filter(Boolean).map((n) => String.fromCharCode(Number(n))).join(""); }
   function audioType(u) { if (/\.mp3(?:$|\?)/i.test(u)) return "mp3"; if (/\.m4a(?:$|\?)/i.test(u)) return "m4a"; if (/\.aac(?:$|\?)/i.test(u)) return "aac"; return "mp3"; }
+  function secureAudio(u) { return String(u || "").replace(/^http:\/\/([a-z0-9.-]*xmcdn\.com)\//i, "https://$1/"); }
   function looksAudio(u) {
     if (!u) return false;
     if (!/^\.|^https?:|^\/|^\/\//i.test(String(u))) return false;
@@ -31747,18 +32462,44 @@ const SRC_ting99 = (function () {
   const slotOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 8; return h; };
   function fileFor(slot) { return `${String(host.dataDir).replace(/[\\/]+$/, "")}${isWindows() ? "\\" : "/"}${SITE.id}-${slot}.m4a`; }
   function fileURL(path) { let p = String(path).replace(/\\/g, "/"); if (!p.startsWith("/")) p = "/" + p; return "file://" + p.split("/").map((x) => encodeURIComponent(x).replace(/%3A/gi, ":")).join("/"); }
-  function transcodeOn() { const v = host.setting("transcode"); return v == null || v === "" ? true : String(v) !== "0"; }
-  async function transcode(url, path, referer) {
-    let last = "";
-    for (const bin of [...(host.setting("ffmpegPath") ? [host.setting("ffmpegPath")] : []), "ffmpeg", ...(FFMPEG[host.platform] || [])]) {
-      try {
-        const p = host.spawn(bin, ["-y", "-hide_banner", "-loglevel", "error", "-headers", `Referer: ${referer}\r\n`, "-user_agent", UA, "-i", url, "-vn", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", path]);
-        const code = await p.wait(); const err = await p.errorOutput();
-        if ((code == null || code === 0) && !err) return;
-        last = `${bin}: ${String(err).slice(0, 160) || code}`;
-      } catch (e) { last = `${bin}: ${e && e.message ? e.message : e}`; }
+  function transcodeOn() { const v = host.setting("transcode"); return v == null || String(v).trim() === "" ? false : /^(1|true|on|yes)$/i.test(String(v).trim()); }
+  function candidates() {
+    const list = [];
+    // 播放器 3.0.94 起自带 ffmpeg，宿主会把路径放进 host.ffmpegPath，优先用它。
+    const builtin = typeof host.ffmpegPath === "string" ? String(host.ffmpegPath) : "";
+    if (builtin) list.push(builtin);
+    const custom = host.setting("ffmpegPath");
+    if (custom) list.push(String(custom));
+    if (isWindows()) list.push("ffmpeg.exe", "ffmpeg");
+    else list.push("ffmpeg");
+    for (const p of FFMPEG[host.platform] || []) list.push(p);
+    // 兜底：<数据目录>/ffmpeg/ffmpeg.exe（plugin-data 往上一级）
+    if (isWindows()) {
+      const dd = String(host.dataDir || "");
+      const up = dd.replace(/[\\/]plugin-data[\\/].*$/i, "");
+      if (up && up !== dd) list.push(up + "\\ffmpeg\\ffmpeg.exe");
     }
-    throw new Error(last || "ffmpeg not found");
+    return [...new Set(list)];
+  }
+  async function transcode(url, path, referer) {
+    if (typeof host.spawn !== "function") throw new Error("当前客户端版本不允许插件调用外部程序");
+    let launched = "";
+    let early = "";
+    for (const bin of candidates()) {
+      let proc;
+      try {
+        proc = host.spawn(bin, ["-y", "-hide_banner", "-loglevel", "error", "-headers", `Referer: ${referer}\r\nUser-Agent: ${UA}\r\n`, "-i", url, "-vn", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", path]);
+      } catch (e) { early = early || `${bin}: ${e && e.message ? e.message : e}`; continue; }
+      if (!proc) { early = early || `${bin}: spawn refused`; continue; }
+      let code = 0;
+      try { code = await proc.wait(); } catch (e) { early = early || `${bin}: ${e && e.message ? e.message : e}`; continue; }
+      let said = "";
+      try { said = (await proc.errorOutput()) || ""; } catch (e) {}
+      if ((code == null || code === 0) && !String(said).trim()) return;
+      const msg = `${bin}: ${String(said).trim().slice(0, 160) || `exit ${code}`}`;
+      if (String(said).trim() || !launched) launched = msg;
+    }
+    throw new Error(launched || early || "ffmpeg not found");
   }
 
   async function stream({ id } = {}) {
@@ -31778,7 +32519,7 @@ const SRC_ting99 = (function () {
       }
     }
     if (!u) throw fail("unavailable", "源站没有返回音频地址，该站可能已关闭在线播放");
-    u = abs(u);
+    u = secureAudio(abs(u));
     const type = audioType(u);
     const headers = { referer: abs(target), "user-agent": UA };
     if (type === "mp3" || type === "aac") return { url: u, type, headers, title: "" };
@@ -31790,7 +32531,10 @@ const SRC_ting99 = (function () {
       await transcode(u, path, abs(target));
       all[slot] = target; saveSlots(all);
       return { url: fileURL(path), type: "m4a", title: "" };
-    } catch (e) { throw fail("setup", `本段需要 ffmpeg 转码：${e && e.message ? e.message : e}`); }
+    } catch (e) {
+      // 没有可用的 ffmpeg 时不要挡住播放，直接回源音频，让播放器自己解码。
+      return { url: u, type, headers, title: "" };
+    }
   }
 
   function lyrics() { return {}; }
@@ -32442,47 +33186,19 @@ const SRC_tingbook = (function () {
 const SRC_pingshu5 = (function () {
   const host = subHost("pingshu5");
   // 显示名：单田芳评书网（pingshu5）
-  const CFG = {
-    "name": "单田芳评书网",
-    "base": "http://www.pingshu5.net",
-    "mode": "book",
-    "seed": "单田芳",
-    "detail": "/pbook/[A-Za-z0-9]+\\.html",
-    "homePath": "/",
-    "cats": [
-      {
-        "id": "pbook",
-        "name": "单田芳评书",
-        "path": "/pbook/"
-      },
-      {
-        "id": "ykc",
-        "name": "袁阔成评书",
-        "path": "/ykc/"
-      },
-      {
-        "id": "llr",
-        "name": "连丽如评书",
-        "path": "/llr/"
-      }
-    ],
-    "subtitle": "单田芳、袁阔成、连丽如评书"
-  };
-
-  const BASE = CFG.base;
+  const BASE = "http://www.pingshu5.net";
+  const NAME = "单田芳评书网";
   const REFERER = BASE + "/";
   const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
   const PAGE_TTL = 2 * 60 * 1000;
-  const CATS = CFG.cats || [];
-  const DETAIL = CFG.detailRegex || CFG.detail || "NEVERMATCH";
-  const QT_SEARCH = "https://search.qtfm.cn";
-  const QT_API = "https://webapi.qtfm.cn";
-  const QT_WEB = "https://m.qtfm.cn";
-  const QT_HEAD = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 Mobile", origin: QT_WEB, referer: QT_WEB + "/", accept: "application/json,*/*" };
-
+  const CATS = [
+    { id: "pbook", name: "单田芳评书", path: "/pbook/", artist: "单田芳" },
+    { id: "ykc", name: "袁阔成评书", path: "/ykc/", artist: "袁阔成" },
+    { id: "llr", name: "连丽如评书", path: "/llr/", artist: "连丽如" },
+  ];
   const pageCache = new Map();
+  const knownAlbums = new Map();
   const knownTracks = new Map();
-  const qtChannelCache = new Map();
 
   function fail(code, message) { const e = new Error(message || code); e.code = code; return e; }
   function stored(k, f) { const v = host.storage.get(k); return v === undefined || v === null ? f : v; }
@@ -32490,180 +33206,157 @@ const SRC_pingshu5 = (function () {
   function unescapeHtml(s) {
     return String(s).replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))
       .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(Number(d)))
-      .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, n) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " })[n]).replace(/&[a-zA-Z]+;/g, " ");
+      .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, n) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " })[n])
+      .replace(/&[a-zA-Z]+;/g, " ");
   }
   function clean(s) { return unescapeHtml(String(s || "")).replace(/<[^>]+>/g, " ").replace(/[\s\u00a0]+/g, " ").trim(); }
-  function absolute(u) { if (!u) return ""; let x = String(u).trim().replace(/\\\//g, "/").replace(/&amp;/g, "&"); if (x.startsWith("//")) return "https:" + x; if (x.startsWith("/")) return BASE + x; return x; }
-  function toPath(u) { const x = absolute(u); return x.startsWith(BASE) ? x.slice(BASE.length) || "/" : x; }
-  function attr(tag, name) { const r = new RegExp(`${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"); const m = r.exec(tag); return m ? (m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]) : ""; }
-  function imageFrom(html) {
-    for (const m of [...String(html).matchAll(/<img\b([^>]*?)>/gi)].reverse()) {
-      const src = attr(m[0], "data-original") || attr(m[0], "data-src") || attr(m[0], "src");
+  function absolute(u) {
+    if (!u) return "";
+    let x = String(u).trim().replace(/\\\//g, "/").replace(/&amp;/g, "&");
+    if (x.startsWith("//")) return "https:" + x;
+    if (x.startsWith("/")) return BASE + x;
+    return x;
+  }
+  function toPath(u) {
+    const x = absolute(u);
+    if (x.startsWith(BASE)) return x.slice(BASE.length) || "/";
+    return x;
+  }
+  function attr(tag, name) {
+    const r = new RegExp(`${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i");
+    const m = r.exec(String(tag || ""));
+    return m ? (m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]) : "";
+  }
+  function imageFrom(block) {
+    const tags = [...String(block || "").matchAll(/<img\b([^>]*?)>/gi)];
+    for (let i = tags.length - 1; i >= 0; i--) {
+      const src = attr(tags[i][1], "data-original") || attr(tags[i][1], "data-src") || attr(tags[i][1], "src");
       if (src && !/none|blank|loading|lazy\.gif|placeholder/i.test(src)) return absolute(src);
     }
     return "";
   }
-  function makeTrack(id, name, extra = {}) {
-    return { id: String(id), name: clean(name), artists: extra.artists || [], album: extra.album || { id: "", name: "", imageUrl: "" }, duration: Number(extra.duration) || 0 };
+  function catById(id) { return CATS.find((c) => c.id === String(id || "").toLowerCase()) || CATS[0]; }
+  function artistOf(catId) { return catById(catId).artist; }
+  function albumPathOf(raw) {
+    const s = String(raw || "").trim();
+    if (s.startsWith("/")) return s;
+    const parts = s.replace(/^album:/i, "").split(":");
+    if (parts.length >= 2) {
+      const cat = catById(parts[0]);
+      return `/${cat.id}/${parts[1]}/`;
+    }
+    if (parts[0]) return `/${catById("pbook").id}/${parts[0]}/`;
+    return "";
   }
-  function remember(list) { for (const t of list || []) if (t && t.id) knownTracks.set(String(t.id), t); }
-  function trackBy(id) { return knownTracks.get(String(id)) || stored("likedTracks", {})[id] || stored("historyTracks", {})[id] || null; }
+  function albumIdOf(path) {
+    const m = String(path || "").match(/\/(pbook|ykc|llr)\/([A-Za-z0-9_-]+)\//i);
+    return m ? `album:${m[1].toLowerCase()}:${m[2]}` : "";
+  }
+  function makeAlbum(id, name, imageUrl, catId) {
+    return { id, name: clean(name) || "未命名专辑", imageUrl: absolute(imageUrl), artists: [{ id: "", name: artistOf(catId) }] };
+  }
+  function rememberAlbums(list) { for (const a of list || []) if (a && a.id) knownAlbums.set(a.id, a); }
+  function rememberTracks(list) { for (const t of list || []) if (t && t.id) knownTracks.set(String(t.id), t); }
 
-  async function request(path, options = {}) {
+  async function requestHtml(path) {
     const url = path.startsWith("http") ? path : BASE + path;
-    let res;
-    try {
-      res = await fetch(url, { method: options.method || "GET", headers: { "user-agent": UA, referer: options.referer || REFERER, "accept-language": "zh-CN,zh;q=0.9", accept: "text/html,application/json,*/*", ...(options.body ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...(options.headers || {}) }, body: options.body });
-    } catch (e) { throw fail("unavailable", `连不上 ${BASE}：${e && e.message ? e.message : e}`); }
-    if (!res.ok) throw fail("unavailable", `${BASE} 返回了 ${res.status}`);
-    return res;
-  }
-  async function html(path, options = {}) {
-    const key = (path.startsWith("http") ? path : BASE + path) + (options.body || "");
-    const c = pageCache.get(key);
-    if (c && Date.now() - c.at < PAGE_TTL) return c.text;
-    const res = await request(path, options);
-    let text;
-    if (CFG.charset === "gbk") {
-      try { text = new TextDecoder("gbk").decode(await res.arrayBuffer()); } catch (e) { text = await res.text(); }
-    } else text = await res.text();
-    pageCache.set(key, { text, at: Date.now() });
-    if (pageCache.size > 80) { const old = [...pageCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]; if (old) pageCache.delete(old[0]); }
-    return text;
-  }
-
-  function blockStart(s, i) {
-    let start = Math.max(0, i - 2500);
-    for (const m of ["<li", "<article", "<tr", "<dd", "<div class=\"item", "<div class='item", "<div class=\"book"]) {
-      const at = s.lastIndexOf(m, i - 1);
-      if (at > start) start = at;
+    const ck = url;
+    const hit = pageCache.get(ck);
+    if (hit && Date.now() - hit.at < PAGE_TTL) return hit.text;
+    let last = null;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await fetch(url, { headers: { "user-agent": UA, referer: REFERER, "accept-language": "zh-CN,zh;q=0.9", accept: "text/html,application/xhtml+xml,*/*" } });
+        if (!res.ok) throw fail("unavailable", `源站返回 ${res.status}`);
+        const text = await res.text();
+        if (!text || text.length < 100) throw fail("unavailable", "源站返回空页面");
+        pageCache.set(ck, { text, at: Date.now() });
+        if (pageCache.size > 50) { const old = [...pageCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]; if (old) pageCache.delete(old[0]); }
+        return text;
+      } catch (e) { last = e; await new Promise((r) => setTimeout(r, 250 + i * 450)); }
     }
-    return start;
+    throw last || fail("unavailable", `${NAME}暂时无法访问`);
   }
 
-  function parseList(page) {
-    const s = String(page || "");
-    let re;
-    try { re = new RegExp(DETAIL, "i"); } catch (e) { return []; }
+  function parseAlbumCards(html) {
     const out = [], seen = new Set();
-    const catPaths = new Set(CATS.map((c) => String(c.path || "").replace("{id}", String(c.id))));
-    for (const m of s.matchAll(/<a\b([^>]*)>([\s\S]{0,200}?)<\/a>/gi)) {
-      const tag = m[1] || "", href = attr(tag, "href");
-      if (!href || !re.test(href)) continue;
-      const name = clean(attr(tag, "title") || m[2]);
-      if (!name || name.length < 2 || name.length > 80) continue;
-      if (/^(首页|登录|注册|搜索|全部|更多|下一页|上一页|尾页|播放|收听|继续播放|主站|手机版|客户端|排行榜|分类|推荐|最新)$/.test(name)) continue;
-      if (/收藏|加入|打赏|排行|书名|作者|主播|搜索|投稿|直播|下载|APP|客户端|登录|注册|首页|更多|全部|主站|评论|标签|频道|专题|手机|恋听网|听小说|建立剧集|资源位|申请|飞卢听书网|搜书|充值|活动|如何|制作|素材|按人气|末页|下一页/i.test(name)) continue;
-      if (name === CFG.name) continue;
-      const path = toPath(href);
-      if (catPaths.has(path)) continue;
+    const s = String(html || "");
+    for (const m of s.matchAll(/<a\b([^>]*)>/gi)) {
+      const tag = m[1] || "";
+      const href = attr(tag, "href");
+      const pm = href.match(/\/(pbook|ykc|llr)\/([A-Za-z0-9_-]+)\//i);
+      if (!pm) continue;
+      const catId = pm[1].toLowerCase(), slug = pm[2];
+      const path = `/${catId}/${slug}/`;
       if (seen.has(path)) continue;
-      seen.add(path);
-      const start = blockStart(s, m.index || 0);
-      const chunk = s.slice(start, Math.min(s.length, (m.index || 0) + 300));
-      const track = makeTrack(path, name, { album: { id: path, name: CFG.name, imageUrl: imageFrom(chunk) } });
-      track._detail = absolute(href);
-      knownTracks.set(String(track.id), track);
-      out.push(track);
-    }
-    return out.slice(0, 60);
-  }
-
-  // ---- qtfm fallback ----
-  function qtCore(n) { return String(n || "").replace(/[《》<>【】\[\]（）()：:·\-—_、，,。.!！?？\s]/g, "").replace(/(长篇|短篇|袍带|评书|有声|小说|经典|全集|在线听|mp3)/gi, ""); }
-  function qtScore(a, b) { const x = [...qtCore(a)], y = new Set([...qtCore(b)]); if (!x.length || !y.size) return 0; let c = 0; for (const ch of x) if (y.has(ch)) c++; return c / Math.max(x.length, y.size); }
-  async function qtJson(url) {
-    const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 Mobile", origin: QT_WEB, referer: QT_WEB + "/", accept: "application/json,*/*" } });
-    if (!res.ok) throw fail("unavailable", `蜻蜓FM ${res.status}`);
-    return res.json();
-  }
-  async function qtDocs(term) {
-    const k = String(term || "").trim(); if (!k) return [];
-    const body = await qtJson(`${QT_SEARCH}/v3/search?include=channel&k=${encodeURIComponent(k)}&page=1&pagesize=20`);
-    return (((body || {}).data || {}).data || {}).docs || [];
-  }
-  async function qtPrograms(chid) {
-    const meta = await qtJson(`${QT_API}/api/mobile/channels/${chid}`);
-    const ch = (meta || {}).channel || {}; const v = String(ch.v || ""); if (!v) return [];
-    const list = [];
-    for (let p = 1; p <= Math.min(4, Math.ceil(Number(ch.program_count || 0) / 30) || 1); p++) {
-      const d = await qtJson(`${QT_API}/api/mobile/channels/${chid}/programs?version=${v}&page_index=${p}`);
-      const arr = (d || {}).programs || []; if (!arr.length) break; list.push(...arr);
-    }
-    const free = list.filter((x) => x.isFree === true || x.saleStatus === "free" || Number(x.fee) === 0);
-    return (free.length ? free : list).sort((a, b) => Number(a.programId || 0) - Number(b.programId || 0));
-  }
-  async function qtProg(chid, pid, title = "") {
-    /* 2026-11 起 m.qtfm.cn/vchannels/<chid>/programs/<pid>/ 变成了 SPA 空壳，
-       页面里不再有 audioUrl。音频地址改由 webapi 的 programInfo 给出，而且是
-       先回 302 再跳到带 auth_key 的签名 m4a；宿主不一定跟随 302，所以这里把
-       location 解出来，直接把最终地址交出去。 */
-    let res;
-    try {
-      res = await fetch(`${QT_API}/api/mobile/channels/${chid}/programs/${pid}`, { headers: QT_HEAD });
-    } catch (error) {
-      return null;
-    }
-    if (!res.ok) return null;
-    let body;
-    try {
-      body = await res.json();
-    } catch (error) {
-      return null;
-    }
-    const info = (body && body.programInfo) || {};
-    const raw = String(info.audioUrl || "").replace(/\\\//g, "/");
-    if (!raw) return null;
-
-    let url = raw;
-    try {
-      const head = await fetch(url, { headers: QT_HEAD, redirect: "manual" });
-      const loc = head.headers.get("location");
-      if (loc) url = new URL(loc, url).href;
-    } catch (error) {
-      /* 解不出 302 就交原地址，宿主若会跟随也能播 */
-    }
-
-    return { url: url, type: /\.m4a(?:$|\?)/i.test(url) ? "m4a" : "mp3", headers: { referer: QT_WEB + "/", "user-agent": "Mozilla/5.0" }, title: clean(title) };
-  }
-
-  async function qtChannelStream(chid, ep = 1) { const p = await qtPrograms(chid); if (!p.length) return null; const i = Math.min(Math.max(Number(ep) || 1, 1), p.length) - 1; return qtProg(chid, p[i].programId, p[i].title || ""); }
-  async function qtByName(name, ep = 1) {
-    const docs = await qtDocs(name);
-    for (const d of docs) {
-      if (!d || qtScore(d.title || "", name) < 0.3) continue;
-      if (String(d.type || "").includes("channel")) { const r = await qtChannelStream(d.id, ep); if (r) return r; }
-      else if (String(d.type || "").includes("program") && d.parent_id) { const r = await qtProg(d.parent_id, d.id, d.title || ""); if (r) return r; }
-    }
-    return null;
-  }
-  async function qtTracks(term, limit = 16, dedupe = false) {
-    const docs = await qtDocs(term); const out = [], seen = new Set(), albums = new Set();
-    for (const d of docs) {
-      if (out.length >= limit) break; if (!d || !d.id) continue;
-      const typ = String(d.type || ""); const isCh = typ.includes("channel"); const isProg = typ.includes("program") && d.parent_id;
-      if (!isCh && !isProg) continue;
-      const id = isProg ? `qtfm-prog:${d.parent_id}:${d.id}` : `qtfm:${d.id}:1`;
-      const alb = d.parent_id ? String(d.parent_id) : String(d.id);
-      if (seen.has(id) || (dedupe && albums.has(alb))) continue;
-      seen.add(id); albums.add(alb);
-      const cover = d.cover || d.coverUrl || d.thumbnail || "";
-      const t = makeTrack(id, d.title || d.name || "有声节目", { artists: [{ name: d.podcaster || d.nickname || "蜻蜓FM", id: "" }], album: { id: `qtfm:${alb}`, name: "蜻蜓FM 兜底", imageUrl: absolute(cover).replace(/^http:/i, "https:") } });
-      knownTracks.set(String(t.id), t); out.push(t);
+      const tail = s.slice(m.index || 0, Math.min(s.length, (m.index || 0) + 360));
+      const inner = clean((tail.slice(tail.indexOf(">") + 1).split("</a>")[0] || ""));
+      const name = clean(attr(tag, "title") || inner);
+      if (!name || name.length < 2 || name.length > 80) continue;
+      if (/^(首页|登录|注册|搜索|全部|更多|下一页|上一页|尾页|播放|收听|分类|排行|推荐|最新)$/.test(name)) continue;
+      const block = s.slice(Math.max(0, (m.index || 0) - 320), Math.min(s.length, (m.index || 0) + 360));
+      const cover = imageFrom(block);
+      const a = makeAlbum(`album:${catId}:${slug}`, name, cover, catId);
+      seen.add(path); knownAlbums.set(a.id, a); out.push(a);
     }
     return out;
   }
 
-  // ---- audio finder ----
+  function parseAlbumPage(html, path) {
+    const aid = albumIdOf(path) || `album:pbook:${String(path).replace(/[^A-Za-z0-9_-]/g, "")}`;
+    let name = clean((html.match(/<h3[^>]*class="[^"]*media-heading[^"]*"[^>]*>([\s\S]*?)<\/h3>/i) || [])[1]);
+    if (!name) name = clean((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]).replace(/(评书)?单田芳全集免费收听|单田芳评书网/gi, "").trim();
+    const coverTag = (html.match(/<img\b[^>]*class="[^"]*media-object[^"]*"[^>]*>/i) || [])[0] || "";
+    let cover = attr(coverTag, "data-original") || attr(coverTag, "data-src") || attr(coverTag, "src");
+    if (!cover) cover = (html.match(/<img\b[^>]*src="([^"]*uploads[^"]*)"[^>]*>/i) || [])[1] || "";
+    cover = absolute(cover);
+    const author = clean((html.match(/作者[：:]\s*(?:<[^>]+>)*([^<]+)/i) || [])[1] || "");
+    const desc = clean((html.match(/<p[^>]*class="[^"]*miaoshu[^"]*"[^>]*>([\s\S]*?)<\/p>/i) || [])[1] || "").replace(/^介绍[：:]\s*/, "");
+    const catId = (String(path).match(/\/(pbook|ykc|llr)\//i) || [])[1] || "pbook";
+    const album = { id: aid, name: name || "未命名专辑", imageUrl: cover, artists: [{ id: "", name: author || artistOf(catId) }], description: desc };
+    knownAlbums.set(aid, album);
+
+    const listStart = html.indexOf("book-list");
+    const listHtml = listStart >= 0 ? html.slice(listStart) : html;
+    const tracks = [], seen = new Set();
+    for (const m of listHtml.matchAll(/<a\b([^>]*)>([\s\S]{0,160}?)<\/a>/gi)) {
+      const href = attr(m[1] || "", "href");
+      const tm = href.match(/\/(pbook|ykc|llr)\/([0-9]+)\.html(?:$|[?#])/i);
+      if (!tm) continue;
+      const link = `/${tm[1].toLowerCase()}/${tm[2]}.html`;
+      if (seen.has(link)) continue;
+      const title = clean(attr(m[1] || "", "title") || m[2]);
+      if (!title) continue;
+      const track = { id: link, name: title, artists: [{ id: "", name: author || artistOf(catId) }], album: { id: aid, name: album.name, imageUrl: cover }, duration: 0 };
+      seen.add(link); knownTracks.set(link, track); tracks.push(track);
+    }
+    return { album, tracks };
+  }
+
+  function parseCategories(html) {
+    const out = [], seen = new Set();
+    for (const m of String(html || "").matchAll(/<a\b([^>]*)>([\s\S]{0,80}?)<\/a>/gi)) {
+      const href = attr(m[1] || "", "href");
+      const cm = href.match(/^\/(pbook|ykc|llr)\/$/);
+      if (!cm) continue;
+      const id = cm[1], name = clean(m[2]) || catById(id).name;
+      if (seen.has(id)) continue;
+      seen.add(id); out.push({ id, name, page: `cat:${id}:1` });
+    }
+    return out.length ? out : CATS.map((c) => ({ id: c.id, name: c.name, page: `cat:${c.id}:1` }));
+  }
+
   function audioUrl(v) {
-    const u = absolute(String(v || "").trim()); if (!/^https?:\/\//i.test(u)) return "";
+    const u = absolute(String(v || "").trim());
+    if (!/^https?:\/\//i.test(u)) return "";
     if (/\.(jpg|jpeg|png|gif|webp|css|js|html?|php|json)(\?|$)/i.test(u)) return "";
+    if (/res\.wx\.qq\.com\/voice\/getvoice|getvoice\?mediaid=/i.test(u)) return u;
     if (/\.(mp3|m4a|aac|m4s|flac|ogg|wav|m3u8)(\?|#|$)/i.test(u)) return u;
     if (/audiostream|audio\.|\/audio|mp3|m4a/i.test(u)) return u;
     return "";
   }
-  function findAudio(t) {
-    const s = String(t || ""); const out = [];
+  function findAudio(html) {
+    const s = String(html || ""), out = [];
     const add = (v) => { const u = audioUrl(v); if (u) out.push(u); };
     for (const m of s.matchAll(/<audio\b[^>]*>/gi)) add(attr(m[0], "src"));
     for (const m of s.matchAll(/<source\b[^>]*>/gi)) add(attr(m[0], "src"));
@@ -32674,124 +33367,94 @@ const SRC_pingshu5 = (function () {
       }
     }
     for (const m of s.matchAll(/(?:videourl|audioUrl|playUrl|mp3|m4a|source|src)\s*[:=]\s*["']([^"']+)["']/gi)) add(m[1]);
+    for (const m of s.matchAll(/(?:https?:)?\/\/res\.wx\.qq\.com\/voice\/getvoice[^\s"'<>\\]*/gi)) add(m[0]);
     for (const m of s.matchAll(/https?:\/\/[^\s"'<>\\]+?\.(?:mp3|m4a|aac|m4s|flac|ogg|m3u8)(?:\?[^\s"'<>\\]*)?/gi)) add(m[0]);
     return out[0] || "";
   }
-  function streamType(u) { return /\.m4a(?:$|\?)/i.test(u) ? "m4a" : /\.m3u8(?:$|\?)/i.test(u) ? "hls" : /\.flac(?:$|\?)/i.test(u) ? "flac" : "mp3"; }
-  async function detailAudio(url) {
-    const pageUrl = /^https?:\/\//.test(url) ? url : absolute(url);
-    const page = await html(pageUrl);
-    const a = findAudio(page); if (a) return { url: a, referer: pageUrl };
-    for (const m of page.matchAll(/<iframe\b[^>]*src\s*=\s*["']([^"']+)["']/gi)) {
-      const inner = await html(absolute(m[1])); const x = findAudio(inner); if (x) return { url: x, referer: absolute(m[1]) };
-    }
-    return null;
+  function streamType(u) {
+    if (/\.m4a(?:$|\?)/i.test(u)) return "m4a";
+    if (/\.m3u8(?:$|\?)/i.test(u)) return "hls";
+    if (/\.flac(?:$|\?)/i.test(u)) return "flac";
+    return "mp3";
   }
+  function trackBy(id) { return knownTracks.get(String(id)) || stored("likedTracks", {})[id] || stored("historyTracks", {})[id] || null; }
 
-  // ---- ting55 nlinka ----
-  async function ting55Audio(url) {
-    let page = await html(url);
-    let book = (page.match(/meta\s+name="_b"\s+content="([^"]+)"/i) || [])[1];
-    let pageNo = (page.match(/meta\s+name="_cp"\s+content="([^"]+)"/i) || [])[1];
-    if (!book) { const b = page.match(/\/book\/([0-9]+)/); book = b && b[1]; }
-    if (!pageNo) { const c = page.match(/\/book\/[0-9]+-([0-9]+)/); pageNo = c && c[1]; }
-    if (book && !pageNo) {
-      page = await html(`/book/${book}-1`);
-      pageNo = (page.match(/meta\s+name="_cp"\s+content="([^"]+)"/i) || [])[1] || "1";
-    }
-    if (!book) return null;
-    if (!pageNo) pageNo = "1";
-    const xt = (page.match(/meta\s+name="_c"\s+content="([^"]+)"/i) || [])[1] || "";
-    const l = (page.match(/meta\s+name="_l"\s+content="([^"]+)"/i) || [])[1] || "1";
-    const res = await fetch(BASE + "/nlinka", { method: "POST", headers: { "user-agent": UA, referer: absolute(url), "content-type": "application/x-www-form-urlencoded", xt, l }, body: `bookId=${encodeURIComponent(book)}&isPay=0&page=${encodeURIComponent(pageNo)}` });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const u = data.ourl || data.url;
-    if (!u) return null;
-    return { url: absolute(u), referer: absolute(url) };
-  }
-
-  async function missevanAudio(url) {
-    const m = String(url).match(/sound\/([0-9]+)|soundid=([0-9]+)/);
-    if (!m) return null;
-    const id = m[1] || m[2];
-    const res = await fetch(`https://www.missevan.com/sound/getsound?soundid=${id}`, { headers: { "user-agent": UA, referer: "https://www.missevan.com/" } });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const snd = (((data || {}).info || {}).sound) || {};
-    const u = snd.soundurl_128 || snd.soundurl || snd.videourl;
-    if (!u) return null;
-    return { url: u, referer: "https://www.missevan.com/" };
-  }
-
-  // ---- exports ----
   async function home() {
-    const sections = [];
-    if (CFG.mode !== "qtfm") {
-      try {
-        const list = parseList(await html(CFG.homePath || "/"));
-        if (list.length) {
-          remember(list);
-          sections.push({ title: "最新更新", tracks: list.slice(0, 30), pageTitle: CFG.name });
-          if (CATS.length) sections.push({ title: "分类", links: CATS.map((c) => ({ title: c.name, page: `cat:${encodeURIComponent(c.id)}:1` })) });
-          return { title: CFG.name, subtitle: CFG.subtitle || "", sections };
-        }
-      } catch (e) {}
-    }
-    const fallback = await qtTracks(CFG.seed || "有声小说", 16, true);
-    if (fallback.length) sections.push({ title: "推荐收听", subtitle: "源站暂时不可用，以下为蜻蜓FM同书兜底", tracks: fallback, pageTitle: "蜻蜓FM" });
-    if (CATS.length) sections.push({ title: "分类", links: CATS.map((c) => ({ title: c.name, page: `cat:${encodeURIComponent(c.id)}:1` })) });
-    return { title: CFG.name, subtitle: CFG.subtitle || "", sections };
+    const html = await requestHtml("/");
+    const albums = parseAlbumCards(html);
+    if (!albums.length) throw fail("unavailable", "首页没有解析到专辑，源站可能改版或暂时不可用");
+    rememberAlbums(albums);
+    const sections = [{ title: "全部评书", albums: albums.slice(0, 60), pageTitle: NAME }];
+    // 分类入口按用户要求屏蔽，不再返回分类链接区块。
+    return { title: NAME, subtitle: "单田芳、袁阔成、连丽如评书", sections };
   }
 
-  async function browse({ page }) {
-    const raw = String(page || "");
-    if (raw === "categories" || !raw) return { title: `${CFG.name}分类`, sections: [{ title: "分类", links: CATS.map((c) => ({ title: c.name, page: `cat:${encodeURIComponent(c.id)}:1` })) }] };
-    const m = raw.match(/^cat:([^:]+):(\d+)$/); if (!m) throw fail("unavailable", "没有这个页面");
-    const cat = CATS.find((c) => String(c.id).toLowerCase() === decodeURIComponent(m[1]).toLowerCase());
+  async function browse({ page } = {}) {
+    const raw = String(page || "categories");
+    if (raw === "categories" || raw === "home") {
+      return { title: "分类", sections: [{ title: "评书分类", links: CATS.map((c) => ({ title: c.name, page: `cat:${c.id}:1` })) }] };
+    }
+    const m = raw.match(/^cat:([^:]+):(\d+)$/);
+    if (!m) throw fail("unavailable", "没有这个页面");
+    const cat = catById(m[1]);
     if (!cat) throw fail("unavailable", "没有这个分类");
-    let list = [];
-    try { list = parseList(await html((cat.path || CFG.catPath || "").replace("{id}", encodeURIComponent(cat.id)))); } catch (e) {}
-    if (list.length) { remember(list); return { title: cat.name, subtitle: CFG.name, sections: [{ title: cat.name, tracks: list }, { title: "分类", links: CATS.map((c) => ({ title: c.name, page: `cat:${encodeURIComponent(c.id)}:1` })) }] }; }
-    const fb = await qtTracks(cat.query || cat.name, 16, true);
-    return { title: cat.name, subtitle: "源站暂时不可用，以下为蜻蜓FM兜底", sections: [{ title: cat.name, subtitle: "蜻蜓FM 兜底", tracks: fb }, { title: "分类", links: CATS.map((c) => ({ title: c.name, page: `cat:${encodeURIComponent(c.id)}:1` })) }] };
+    const html = await requestHtml(cat.path);
+    const albums = parseAlbumCards(html);
+    rememberAlbums(albums);
+    return {
+      title: cat.name,
+      subtitle: NAME,
+      sections: [
+        { title: `${cat.name} · 全部专辑`, albums: albums.slice(0, 60), pageTitle: cat.name },
+      ],
+    };
   }
 
-  async function search({ query, kind = "tracks", offset = 0 }) {
-    if (kind && kind !== "tracks" && kind !== "track") return { tracks: [], more: false };
-    const term = String(query || "").trim(); if (!term) return { tracks: [], more: false };
-    if (CFG.searchPath) {
-      try {
-        const list = parseList(await html(CFG.searchPath.replace("{q}", encodeURIComponent(term))));
-        if (list.length) { remember(list); return { tracks: list, more: false }; }
-      } catch (e) {}
-    }
-    return { tracks: await qtTracks(term, 20), more: false };
+  async function album({ id } = {}) {
+    const path = albumPathOf(id);
+    if (!path || !/\/(pbook|ykc|llr)\/[A-Za-z0-9_-]+\/$/.test(path)) throw fail("unavailable", "没有这个专辑");
+    const html = await requestHtml(path);
+    const parsed = parseAlbumPage(html, path);
+    if (!parsed.tracks.length) throw fail("unavailable", "这张专辑没有解析到章节");
+    rememberTracks(parsed.tracks);
+    return parsed;
   }
 
-  async function suggest({ query }) {
-    try { return (await qtTracks(String(query || ""), 6)).map((t) => t.name); } catch (e) { return []; }
-  }
-
-  async function stream({ id }) {
-    const raw = String(id || "");
-    const prog = raw.match(/^qtfm-prog:(\d+):(\d+)$/);
-    if (prog) { const r = await qtProg(prog[1], prog[2]); if (!r) throw fail("unavailable", "蜻蜓FM兜底音频暂时取不到"); return r; }
-    const qt = raw.match(/^qtfm:(\d+):(\d+)$/);
-    if (qt) { const r = await qtChannelStream(qt[1], Number(qt[2]) || 1); if (!r) throw fail("unavailable", "蜻蜓FM兜底音频暂时取不到"); return r; }
-
-    const track = trackBy(raw);
-    const url = (track && track._detail) || raw;
-    let r = null;
+  async function search({ query, kind = "albums" } = {}) {
+    const term = String(query || "").trim();
+    if (!term) return { tracks: [], albums: [], more: false };
+    if (kind && kind !== "albums" && kind !== "album") return { tracks: [], albums: [], more: false };
+    let albums = [];
     try {
-      if (CFG.mode === "ting55") r = await ting55Audio(url);
-      else if (CFG.mode === "missevan") r = await missevanAudio(url);
-      else r = await detailAudio(url);
-    } catch (e) { r = null; }
-    if (r) return { url: r.url, type: streamType(r.url), headers: { referer: r.referer || REFERER, "user-agent": UA }, title: track ? track.name : "" };
+      const html = await requestHtml(`/plus/search.php?kwtype=0&q=${encodeURIComponent(term)}`);
+      albums = parseAlbumCards(html);
+    } catch (e) {}
+    if (!albums.length) {
+      albums = [...knownAlbums.values()].filter((a) => a.name.toLowerCase().includes(term.toLowerCase())).slice(0, 60);
+    }
+    rememberAlbums(albums);
+    return { albums, tracks: [], more: false };
+  }
 
-    if (track && track.name) { const fb = await qtByName(track.name, 1); if (fb) return fb; }
-    throw fail("unavailable", "这段音频暂时播不了：源站地址未解析到，蜻蜓FM也没有找到同名音频");
+  async function suggest({ query } = {}) {
+    const term = String(query || "").trim().toLowerCase();
+    if (!term) return [];
+    return [...knownAlbums.values()].filter((a) => a.name.toLowerCase().includes(term)).slice(0, 8).map((a) => a.name);
+  }
+
+  async function stream({ id } = {}) {
+    let raw = String(id || ""), track = trackBy(raw);
+    if (raw.startsWith("album:") || /^\/(pbook|ykc|llr)\/[A-Za-z0-9_-]+\/$/.test(raw)) {
+      const got = await album({ id: raw });
+      track = got.tracks[0];
+      if (!track) throw fail("unavailable", "这张专辑没有可播放章节");
+      raw = track.id;
+    }
+    const pageUrl = raw.startsWith("http") ? raw : absolute(raw);
+    const html = await requestHtml(pageUrl);
+    const u = findAudio(html);
+    if (!u) throw fail("unavailable", "这个播放页没有解析到音频地址");
+    return { url: u, type: streamType(u), headers: { referer: pageUrl, "user-agent": UA }, title: track ? track.name : "" };
   }
 
   function lyrics() { return {}; }
@@ -32801,17 +33464,24 @@ const SRC_pingshu5 = (function () {
     keep("liked", [...ids]);
   }
   function isLiked({ ids }) { const s = new Set(stored("liked", [])); const o = {}; for (const id of ids) o[id] = s.has(String(id)); return o; }
-  function liked({ offset = 0 }) { const ids = stored("liked", []).slice().reverse(); const d = stored("likedTracks", {}); const t = ids.map((id) => d[id]).filter(Boolean).slice(offset, offset + 60); return { tracks: t, more: ids.length > offset + 60 }; }
+  function liked({ offset = 0 }) {
+    const ids = stored("liked", []).slice().reverse(); const data = stored("likedTracks", {});
+    const t = ids.map((id) => data[id]).filter(Boolean).slice(offset, offset + 60);
+    return { tracks: t, more: ids.length > offset + 60 };
+  }
   function played({ id }) {
     const k = String(id), h = stored("history", []).filter((x) => x !== k); h.push(k); keep("history", h.slice(-40));
-    const t = knownTracks.get(k); if (t) { const d = stored("historyTracks", {}); d[k] = t; for (const o of Object.keys(d)) if (!h.slice(-40).includes(o)) delete d[o]; keep("historyTracks", d); }
+    const t = knownTracks.get(k); if (t) { const data = stored("historyTracks", {}); data[k] = t; for (const o of Object.keys(data)) if (!h.slice(-40).includes(o)) delete data[o]; keep("historyTracks", data); }
   }
-  function recent() { const ids = stored("history", []).slice(-40).reverse(); const d = stored("historyTracks", {}); return ids.map((id) => d[id] || knownTracks.get(id)).filter(Boolean).slice(0, 20); }
+  function recent() {
+    const ids = stored("history", []).slice(-40).reverse(); const data = stored("historyTracks", {});
+    return ids.map((id) => data[id] || knownTracks.get(id)).filter(Boolean).slice(0, 20);
+  }
 
   return {
   home: home,
   browse: browse,
-  album: null,
+  album: album,
   artist: null,
   playlist: null,
   playlists: null,
@@ -32854,6 +33524,7 @@ const SRC_qmtsw = (function () {
       .replace(/\s+/g, " ").trim();
   }
   function abs(u) { if (!u) return ""; if (/^https?:/i.test(u)) return u; if (u.startsWith("//")) return "https:" + u; return BASE + (u.startsWith("/") ? u : "/" + u); }
+  function httpsUrl(u) { const s = String(u || "").trim(); return /^http:\/\//i.test(s) ? "https://" + s.slice(7) : s; }
   function idOf(v) { const m = String(v || "").match(/(?:mp3|show|book|info|ting|yun)\/?(\d+)|album:(\d+)|\b(\d+)\b/); return m ? (m[1] || m[2] || m[3]) : ""; }
   function card(id, name, image) { return { id: `album:${id}`, name: clean(name) || "未命名专辑", imageUrl: abs(image), artists: [] }; }
   function remember(list) { for (const t of list || []) { const a = t.album || t; if (a && a.id) known.set(a.id, a); } }
@@ -33024,7 +33695,9 @@ const SRC_qmtsw = (function () {
       const link = m[1]; if (seen.has(link)) continue; seen.add(link);
       const tag = m[0].slice(0, m[0].indexOf(">") + 1);
       const title = (tag.match(/title="([^"]*)"/) || [])[1] || "";
-      tracks.push({ id: link, name: clean(title) || clean(m[2]) || `第 ${tracks.length + 1} 集`, artists: speaker ? [{ id: "", name: speaker }] : [], album: { id: `album:${bid}`, name: name || "未命名专辑", imageUrl: cover }, duration: 0 });
+      let trackName = clean(title) || clean(m[2]) || `第 ${tracks.length + 1} 集`;
+      if (/^开始收听$/.test(trackName)) trackName = "第1集";
+      tracks.push({ id: link, name: trackName, artists: speaker ? [{ id: "", name: speaker }] : [], album: { id: `album:${bid}`, name: name || "未命名专辑", imageUrl: cover }, duration: 0 });
     }
     known.set(`album:${bid}`, { id: `album:${bid}`, name, imageUrl: cover, artists: speaker ? [{ id: "", name: speaker }] : [] });
     return { album: { id: `album:${bid}`, name: name || "未命名专辑", imageUrl: cover, artists: speaker ? [{ id: "", name: speaker }] : [], description: [author && `作者：${author}`, desc].filter(Boolean).join(" · ") }, tracks };
@@ -33032,6 +33705,25 @@ const SRC_qmtsw = (function () {
 
   function decodeNow(enc) { return String(enc || "").split("*").filter(Boolean).map((n) => String.fromCharCode(Number(n))).join(""); }
   function audioType(u) { return /\.mp3(?:$|\?)/i.test(u) ? "mp3" : "m4a"; }
+  // MyGo 的 MP4 解码器初始化时会 Seek(0, End) 取文件大小；直连时没有 size 会拿到 MaxInt64。
+  // 这里先用 HEAD 取 Content-Length，HEAD 不可用时用 Range 0-0 从 Content-Range 取总大小。
+  async function mediaSize(u, referer) {
+    const headers = { "user-agent": UA, referer };
+    try {
+      const res = await fetch(u, { method: "HEAD", headers });
+      if (res.ok) {
+        const n = Number(res.headers.get("content-length"));
+        if (Number.isFinite(n) && n > 0) return { size: n, type: (res.headers.get("content-type") || "").includes("mpeg") ? "mp3" : audioType(u) };
+      }
+    } catch (e) {}
+    try {
+      const res = await fetch(u, { headers: { ...headers, range: "bytes=0-0" } });
+      const cr = res.headers.get("content-range") || "";
+      const n = Number((cr.match(/\/(\d+)\s*$/) || [])[1]);
+      if (Number.isFinite(n) && n > 0) return { size: n, type: (res.headers.get("content-type") || "").includes("mpeg") ? "mp3" : audioType(u) };
+    } catch (e) {}
+    return { size: 0, type: audioType(u) };
+  }
   const isWindows = () => /win/i.test(host.platform || "");
   function fileFor(slot) { return `${String(host.dataDir).replace(/[\\/]+$/, "")}${isWindows() ? "\\" : "/"}qmtsw-${slot}.m4a`; }
   function fileURL(path) {
@@ -33052,7 +33744,7 @@ const SRC_qmtsw = (function () {
     for (const p of FFMPEG_DIRS[isWindows() ? "win32" : host.platform] || []) list.push(p);
     return [...new Set(list)];
   }
-  function transcodeOn() { const v = host.setting("transcode"); return v === undefined || v === null || v === "" ? true : String(v) !== "0"; }
+  function transcodeOn() { const v = host.setting("transcode"); return !(v !== undefined && v !== null && String(v).trim() === "0"); }
   async function transcode(url, path, referer) {
     if (typeof host.spawn !== "function") throw new Error("host.spawn is not available");
     let last = "";
@@ -33089,9 +33781,14 @@ const SRC_qmtsw = (function () {
     if (fn) u = decodeNow(fn[1]);
     if (!u) u = (page.match(/var\s+now\s*=\s*"([^"]+)"/i) || [])[1] || "";
     if (!u) throw fail("unavailable", "源站没有返回音频地址");
+    // 播放页给的是 http://audio.xmcdn.com/...，同一路径 https 也能 206，优先用 https。
+    u = httpsUrl(u);
     const type = audioType(u);
-    if (type === "mp3") return { url: u, type: "mp3", headers: { referer: abs(target), "user-agent": UA }, title: "" };
-    if (!transcodeOn()) return { url: u, type: "m4a", headers: { referer: abs(target), "user-agent": UA }, title: "" };
+    const headers = { referer: abs(target), "user-agent": UA };
+    if (type === "mp3") { const info = await mediaSize(u, headers.referer); return info.size ? { url: u, type: "mp3", size: info.size, headers, title: "" } : { url: u, type: "mp3", headers, title: "" }; }
+    // 0.2.1：qmtsw 的 m4a 实测是 HE-AAC（SBR），MyGo 内核不支持，直连会报 unsupported stream 并留下 0 字节缓存。
+    // 默认改回转码；只有明确在设置里填 transcode=0 才走直连（仅适用于 AAC-LC 章节）。
+    if (!transcodeOn()) { const info = await mediaSize(u, headers.referer); return info.size ? { url: u, type: "m4a", size: info.size, headers, title: "" } : { url: u, type: "m4a", headers, title: "" }; }
     const slots = stored("qmtsw:slots", []);
     const key = String(target);
     let slot = slots.indexOf(key);
@@ -33138,540 +33835,770 @@ const SRC_qmtsw = (function () {
   setSetting: null,
   };
 })();
-/* ===== 娓雅评书（wpingshu）===== */
-const SRC_wpingshu = (function () {
-  const host = subHost("wpingshu");
-  // 显示名：娓雅评书（wpingshu）
-  // 站点 https://www.wpingshu.com/ —— 帝国 CMS + AMP 模板的评书站。
-  // 目录按「评书者」分：/stfps/ 单田芳、/ykcps/ 袁阔成、/llrps/ 连丽如、/llfps/ 刘兰芳、
-  // /tlyps/ 田连元、/tzyps/ 田战义、/zszps/ 张少佐。书页 /<分类>/<书名拼音>/（个别成套
-  // 书是两段 /llfps/llfps/plh75h/），集页 /<分类>/<书名>/<集号>.html。
+/* ===== 玫瑰听书网（nvcmg）===== */
+const SRC_nvcmg = (function () {
+  const host = subHost("nvcmg");
+  // 玫瑰听书网（nvcmg.com）— MyGo Music 插件
   //
-  // 音频不在页面里：集页只给 var articleId = "29027"，播放脚本（被塞进
-  // templets/ps/js/jquery-1.3.2.min.js 里）按下标算出 /api/<拼出来的号>.html 再取 JSON：
-  //   q1 = 首位数 + 1，q2 = 末位数 + 3，q6 = articleId + 250011
-  //   /api/ + q1 + q6 + "3" + q2 + ".html"
-  // 返回 [{"body":"<audio><source src=\"https://aod.cos.tx.xmcdn.com/...m4a\"/></audio>"}]，
-  // 即喜马拉雅 xmcdn 的 m4a（脚本里还会把 .flv 换成 .mp3）。
-  const CFG = {
-    id: "wpingshu",
-    name: "娓雅评书",
-    base: "https://www.wpingshu.com",
-    subtitle: "连丽如、单田芳、袁阔成、刘兰芳、田连元等评书在线收听",
-  };
+  // 站点是苹果 CMS 魔改模板（模板目录 /templets/iallnews/），页面结构：
+  //   /                             首页：焦点轮播 + 推荐/排行榜分栏
+  //   /mg/<分类ID>.html             分类列表第 1 页，/mg/<分类ID>-<N>.html 其余页
+  //   /mp3/<书籍ID>.html            书籍详情页：封面、演播、类型、简介、全部分集
+  //   /play/<播放ID>-<源>-<集>.html  单集播放页，音频直链明文写在 var now="..." 里
+  //
+  // 注意：书籍 ID 与播放 ID 不是同一个（书籍 ID 通常是 "120" + 播放 ID），
+  // 唯一可靠的对应关系来自详情页里的分集链接，所以分集编号按 "源-集" 记录，
+  // 播放时再按编号回到播放页取直链。
+  //
+  // 数据模型：每本书是一个 Show（有声书），每一集是它的 episode（track）。
 
-  const BASE = CFG.base;
+  const BASE = "https://nvcmg.com";
+  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
   const REFERER = BASE + "/";
-  const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
   const PAGE_TTL = 5 * 60 * 1000;
-  const INDEX_TTL = 30 * 60 * 1000;
+  const STREAM_TTL = 10 * 60 * 1000;
+  const EPISODES_PER_PAGE = 100;
 
-  /* 路径形态：/{分类}/{书名}/ 或 /{分类}/{子套}/{书名}/；集页末尾是 /{集号}.html */
-  const CAT_RE = /^\/([a-z0-9]{4,8})\/$/;
-  const BOOK_RE = /^\/([a-z0-9]{4,8})\/(?:([a-z0-9]{2,10})\/)?([a-z0-9]{1,30})\/$/;
-  const EP_RE = /^\/([a-z0-9]{4,8})\/(?:([a-z0-9]{2,10})\/)?([a-z0-9]{1,30})\/(\d{1,7})\.html$/;
-
-  const CATS_FALLBACK = [
-    { id: "stfps", name: "单田芳" },
-    { id: "ykcps", name: "袁阔成" },
-    { id: "llrps", name: "连丽如" },
-    { id: "llfps", name: "刘兰芳" },
-    { id: "tlyps", name: "田连元" },
-    { id: "tzyps", name: "田战义" },
-    { id: "zszps", name: "张少佐" },
+  // 站点栏目（导航里的 /mg/<id>.html）
+  const CATEGORIES = [
+    { id: 2203, name: "悬疑" },
+    { id: 2201, name: "言情" },
+    { id: 2202, name: "武侠" },
+    { id: 2206, name: "评书" },
+    { id: 2207, name: "相声小品" },
+    { id: 2208, name: "百家讲坛" },
+    { id: 2204, name: "历史" },
+    { id: 2205, name: "军事" },
+    { id: 2209, name: "商业财经" },
+    { id: 22010, name: "健康养生" },
+    { id: 22011, name: "单田芳评书" },
+    { id: 22012, name: "袁阔成评书" },
+    { id: 22013, name: "刘兰芳评书" },
+    { id: 22014, name: "连丽如评书" },
   ];
 
-  const pageCache = new Map();
-  const knownTracks = new Map();
-
   function fail(code, message) {
-    const e = new Error(message || code);
-    e.code = code;
-    return e;
-  }
-  function stored(k, f) {
-    const v = host.storage.get(k);
-    return v === undefined || v === null ? f : v;
-  }
-  function keep(k, v) {
-    host.storage.set(k, v);
-  }
-  function sleep(ms) {
-    return new Promise((r) => setTimeout(r, ms));
-  }
-  function unescapeHtml(s) {
-    return String(s)
-      .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(Number(d)))
-      .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, n) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " })[n])
-      .replace(/&[a-zA-Z]+;/g, " ");
-  }
-  function clean(s) {
-    return unescapeHtml(String(s || "").replace(/<[^>]+>/g, " ")).replace(/[\s\u00a0]+/g, " ").trim();
-  }
-  function absolute(u) {
-    if (!u) return "";
-    let x = String(u).trim().replace(/\\\//g, "/");
-    if (x.startsWith("//")) return "https:" + x;
-    if (x.startsWith("/")) return BASE + x;
-    return x;
-  }
-  function attr(tag, name) {
-    const r = new RegExp(name + "\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i");
-    const m = r.exec(tag);
-    return m ? (m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]) : "";
-  }
-  function imageFrom(html) {
-    const s = String(html || "");
-    const all = [];
-    for (const m of [...s.matchAll(/<(?:amp-img|img)\b([^>]*?)>/gi)]) {
-      const src = attr(m[1], "data-original") || attr(m[1], "data-src") || attr(m[1], "src");
-      if (!src || /nocover|noimage|blank|loading|lazy\.gif|placeholder|logo/i.test(src)) continue;
-      all.push(absolute(src));
-    }
-    /* 封面都在 /uploads/ 下，header 的 logo.webp 不算 */
-    const cover = all.find((u) => /\/uploads\//i.test(u)) || all.find((u) => /\.(jpg|jpeg|png|webp)/i.test(u));
-    return cover || "";
-  }
-  function makeTrack(id, name, extra) {
-    const e = extra || {};
-    return {
-      id: String(id),
-      name: clean(name),
-      artists: e.artists || [],
-      album: e.album || { id: "", name: "", imageUrl: "" },
-      duration: 0,
-    };
-  }
-  function remember(list) {
-    for (const t of list || []) if (t && t.id) knownTracks.set(String(t.id), t);
-  }
-  function trackBy(id) {
-    return knownTracks.get(String(id)) || stored("likedTracks", {})[id] || stored("historyTracks", {})[id] || null;
+    const error = new Error(message || code);
+    error.code = code;
+    return error;
   }
 
-  /* 站点回源不稳，503/520 常见，页面请求统一重试 3 次 */
-  async function request(path, options) {
-    const o = options || {};
-    const url = path.startsWith("http") ? path : BASE + path;
-    let lastErr = null;
-    for (let i = 0; i < 3; i++) {
+  const stored = (key, fallback) => {
+    const value = host.storage.get(key);
+    return value === undefined || value === null ? fallback : value;
+  };
+  const keep = (key, value) => host.storage.set(key, value);
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function unescapeHtml(text) {
+    return String(text)
+      .replace(/&#x([0-9a-fA-F]+);/g, (m, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (m, dec) => String.fromCodePoint(Number(dec)))
+      .replace(/\\([\/"'])/g, "$1")
+      .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (m, name) => ({
+        amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+      })[name]);
+  }
+
+  function textOf(html) {
+    return unescapeHtml(
+      String(html)
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " "),
+    ).replace(/[\s\u00a0]+/g, " ").trim();
+  }
+
+  function absolute(url) {
+    const value = unescapeHtml(String(url || "").trim()).replace(/\\\//g, "/");
+    if (!value) return "";
+    if (value.startsWith("//")) return "https:" + value;
+    if (value.startsWith("/")) return BASE + value;
+    return value;
+  }
+
+  const pageCache = new Map();
+
+  async function fetchText(url, options = {}) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const res = await fetch(url, {
-          method: o.method || "GET",
+        const response = await fetch(url, {
+          method: options.method || "GET",
+          body: options.body,
           headers: {
             "user-agent": UA,
-            referer: o.referer || REFERER,
-            "accept-language": "zh-CN,zh;q=0.9",
-            accept: o.accept || "text/html,*/*",
+            referer: options.referer || REFERER,
+            "accept-language": "zh-CN,zh;q=0.9,en;q=0.6",
+            accept: options.accept || "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            ...(options.headers || {}),
           },
-          body: o.body,
         });
-        if (res.ok) return res;
-        lastErr = fail("unavailable", BASE + " 返回了 " + res.status + "（" + (path.length > 50 ? path.slice(0, 50) + "…" : path) + "）");
-        if (res.status !== 403 && res.status !== 429) {
-          /* 404 不重试，其余抖动重试 */
-          if (res.status >= 500) {
-            await sleep(1500 * (i + 1));
-            continue;
-          }
+        if ([429, 500, 502, 503, 504, 520, 521, 522, 523, 524].includes(response.status)) {
+          lastError = fail("unavailable", `玫瑰听书网暂时返回了 ${response.status}`);
+          if (attempt < 2) await sleep(700 * (attempt + 1));
+          continue;
         }
-        throw lastErr;
-      } catch (e) {
-        lastErr = e && e.code ? e : fail("unavailable", "连不上 " + BASE + "：" + (e && e.message ? e.message : e));
-        await sleep(1500 * (i + 1));
+        if (!response.ok) throw fail("unavailable", `玫瑰听书网返回了 ${response.status}`);
+        return await response.text();
+      } catch (error) {
+        lastError = error;
+        if (error && error.code) throw error;
+        if (attempt < 2) await sleep(700 * (attempt + 1));
       }
     }
-    throw lastErr || fail("unavailable", "连不上 " + BASE);
+    throw fail("unavailable", `连不上玫瑰听书网：${lastError && lastError.message ? lastError.message : lastError}`);
   }
 
-  async function html(path, options) {
-    const o = options || {};
-    const key = (path.startsWith("http") ? path : BASE + path) + "|" + (o.referer || "");
-    const cached = pageCache.get(key);
-    if (cached && Date.now() - cached.at < PAGE_TTL) return cached.text;
-    const res = await request(path, o);
-    const text = await res.text();
-    if (/Web server is returning an unknown error|upstream connect error/i.test(text) && text.length < 9000) {
-      throw fail("unavailable", "站点回源错误（" + BASE + " 520/503）");
-    }
-    pageCache.set(key, { text, at: Date.now() });
+  async function pageHtml(path) {
+    const url = path.startsWith("http") ? path : BASE + path;
+    const cached = pageCache.get(url);
+    if (cached && Date.now() - cached.at < PAGE_TTL) return cached.html;
+    const html = await fetchText(url);
+    pageCache.set(url, { html, at: Date.now() });
     if (pageCache.size > 80) {
       const oldest = [...pageCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
       if (oldest) pageCache.delete(oldest[0]);
     }
-    return text;
+    return html;
   }
 
-  /* ---------------------------------------------------------------- 解析 */
+  // ---------- 卡片 ----------
 
-  function navCats(page) {
-    const s = String(page || "");
-    const nav = (s.match(/<nav\b[\s\S]{0,900}?<\/nav>/i) || [])[0] || "";
+  const JUNK_NAMES = /^(内详|未知|佚名|暂无|无)$/;
+
+  function parseCards(html, limit = 40) {
     const out = [];
     const seen = new Set();
-    for (const m of nav.matchAll(/<a\b([^>]*)>([^<]{1,12})<\/a>/gi)) {
-      const href = attr(m[1], "href");
-      const id = (CAT_RE.exec(href) || [])[1];
-      if (!id || seen.has(id)) continue;
-      if (/^(首页|阅读记录|history)$/i.test(clean(m[2]))) continue;
+    const re = /<a\b[^>]*href=["']\/mp3\/(\d+)\.html["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = re.exec(String(html))) && out.length < limit) {
+      const id = m[1];
+      const body = m[2];
+      if (seen.has(id)) continue;
+      const nameM = body.match(/<p[^>]*class=["']name["'][^>]*>([\s\S]*?)<\/p>/i)
+        || body.match(/<span[^>]*class=["']az["'][^>]*>([\s\S]*?)<\/span>/i)
+        || body.match(/<img[^>]*alt=["']([^"']+)["']/i)
+        || m[0].match(/<a\b[^>]*title=["']([^"']+)["']/i);
+      const name = nameM ? textOf(nameM[1]) : "";
+      if (!name) continue;
+      const img = body.match(/<img[^>]*data-original=["']([^"']+)["']/i)
+        || body.match(/<img[^>]*src=["']([^"']+)["']/i);
+      let cover = img ? absolute(img[1]) : "";
+      if (/load\.gif/i.test(cover)) cover = "";
+      const actors = [...body.matchAll(/<p[^>]*class=["']actor["'][^>]*>([\s\S]*?)<\/p>/gi)]
+        .map((x) => textOf(x[1]))
+        .filter((x) => x && x !== "0/" && !/^0$/.test(x));    const otherM = body.match(/<p[^>]*class=["']other["'][^>]*>([\s\S]*?)<\/p>/i);
+      const meta = otherM ? textOf(otherM[1]) : "";
+      const countM = meta.match(/(\d+)\s*集/);
       seen.add(id);
-      out.push({ id: id, name: clean(m[2]) });
+      out.push({
+        id,
+        name,
+        imageUrl: cover,
+        publisher: actors[0] && !JUNK_NAMES.test(actors[0]) ? actors[0] : "",
+        category: actors[1] || "",
+        status: (/连载/.test(meta) ? "连载" : /完结/.test(meta) ? "完结" : ""),
+        episodeCount: countM ? Number(countM[1]) : 0,
+      });
     }
     return out;
   }
 
-  let catCache = null;
-  async function categories() {
-    if (catCache && catCache.length) return catCache;
-    const fallback = stored("cats", null);
-    let cats = [];
-    try {
-      cats = navCats(await html("/"));
-    } catch (e) {
-      cats = [];
-    }
-    /* nav 里只有几位常见的，张少佐/刘兰芳常常不在导航上，用兜底表补齐 */
-    const pool = (fallback && fallback.length ? fallback : CATS_FALLBACK).slice();
-    const merged = cats.slice();
-    for (const c of pool) if (!merged.some((x) => x.id === c.id)) merged.push(c);
-    cats = merged;
-    if (cats.length) {
-      catCache = cats;
-      keep("cats", cats);
-    } else {
-      catCache = CATS_FALLBACK.slice();
-    }
-    return catCache;
-  }
-  function catName(id) {
-    const c = (catCache || CATS_FALLBACK).find((x) => x.id === id);
-    return c ? c.name : "评书";
-  }
-  function catLinks() {
-    return (catCache || CATS_FALLBACK).map((c) => ({ title: c.name, page: "cat:" + c.id + ":1" }));
+  function toShow(book) {
+    const bits = [];
+    if (book.publisher) bits.push(book.publisher);
+    if (book.category) bits.push(book.category);
+    if (book.status) bits.push(book.status + (book.episodeCount ? `·${book.episodeCount}集` : ""));
+    return {
+      id: book.id,
+      name: book.name,
+      imageUrl: book.imageUrl,
+      description: book.description || bits.join(" · "),
+      publisher: book.publisher || "",
+      episodeCount: book.episodeCount || 0,
+    };
   }
 
-  /* 首页/分类页的书卡：<div class="outdiv"> 或 <div class="category-div">，块内 h3 是书名 */
-  function bookBlocks(page, limit) {
-    const s = String(page || "");
+  function toAlbum(book) {
+    return {
+      id: book.id,
+      name: book.name,
+      imageUrl: book.imageUrl,
+      artists: book.publisher ? [{ id: "publisher:" + encodeURIComponent(book.publisher), name: book.publisher }] : [],
+    };
+  }
+
+  function toEpisode(book, item, index) {
+    const name = item.title || `第${index + 1}集`;
+    return {
+      id: `${book.id}:${item.sid}-${item.nid}`,
+      name,
+      artists: book.publisher ? [{ id: "publisher:" + encodeURIComponent(book.publisher), name: book.publisher }] : [],
+      album: toAlbum(book),
+      duration: 0,
+      showId: book.id,
+      description: book.description ? book.description.slice(0, 200) : "",
+    };
+  }
+
+  // ---------- 详情页解析 ----------
+
+  function cleanIntro(raw) {
+    let text = textOf(raw);
+    const cut = text.indexOf("小说简介");
+    if (cut >= 0) text = text.slice(cut + 4).replace(/^[:：]\s*/, "");
+    else text = text.replace(/^欢迎在线收听由[\s\S]*?收听愉快!/, "");
+    text = text.split("听最新有声小说")[0].split("上玫瑰听书网")[0].split("https://nvcmg.com")[0];
+    return text.replace(/[\s-]+$/g, "").trim();
+  }
+
+  function parseEpisodes(html) {
+    const source = String(html);
+    const start = source.indexOf('id="vlink_1"');
+    const end = start >= 0 ? source.indexOf("</ul>", start) : -1;
+    const seg = start >= 0 ? source.slice(start, end > 0 ? end + 5 : undefined) : source;
+    const found = [];
+    const seen = new Set();
+    const re = /<a\b[^>]*href=["']\/play\/(\d+)-(\d+)-(\d+)\.html["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = re.exec(seg))) {
+      const key = `${m[2]}-${m[3]}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const titleAttr = m[0].match(/title=["']([^"']*)["']/i);
+      const title = titleAttr ? unescapeHtml(titleAttr[1]).trim() : textOf(m[4]);
+      found.push({ playId: m[1], sid: Number(m[2]), nid: Number(m[3]), title });
+    }
+    // 有的书分多个播放源，取集数最多的那一组
+    const groups = new Map();
+    for (const item of found) {
+      if (!groups.has(item.sid)) groups.set(item.sid, []);
+      groups.get(item.sid).push(item);
+    }
+    let best = [];
+    for (const list of groups.values()) if (list.length > best.length) best = list;
+    best.sort((a, b) => a.nid - b.nid);
+    return best;
+  }
+
+  function parseAlbumPage(html, id) {
+    const source = String(html);
+    const nameM = source.match(/<dt class="name">([\s\S]*?)<\/dt>/i);
+    const bzM = nameM ? nameM[1].match(/<span[^>]*class=["']bz["'][^>]*>([\s\S]*?)<\/span>/i) : null;
+    let name = nameM ? textOf(nameM[1].replace(/<span[^>]*class=["']bz["'][^>]*>[\s\S]*?<\/span>/gi, " ")) : "";
+    name = name.replace(/加载中[\s\S]*$/, "").replace(/\s*热度[\s\S]*$/, "").trim();
+    const cover = source.match(/<div class="ct-l">[\s\S]*?<img[^>]*(?:data-original|src)=["']([^"']+)["']/i);
+    const pub = source.match(/<dt>\s*<span>\s*主演：?<\/span>([\s\S]*?)<\/dt>/i);
+    const type = source.match(/<dt>\s*<span>\s*类型：?<\/span>([\s\S]*?)<\/dt>/i);
+    const year = source.match(/<dd>\s*<span>\s*年份：?<\/span>([\s\S]*?)<\/dd>/i);
+    const area = source.match(/<dd>\s*<span>\s*地区：?<\/span>([\s\S]*?)<\/dd>/i);
+    const intro = source.match(/<div[^>]*name="ee"[^>]*class="ee"[^>]*>([\s\S]*?)<\/div>/i)
+      || source.match(/class="ee"[^>]*>([\s\S]*?)<\/div>/i);
+    const altName = source.match(/<title>《([^》]+)》/);
+
+    const episodes = parseEpisodes(source);
+    const book = {
+      id: String(id),
+      name: name || (altName ? unescapeHtml(altName[1]) : ""),
+      imageUrl: cover ? absolute(cover[1]) : "",
+      description: intro ? cleanIntro(intro[1]) : "",
+      publisher: pub && !JUNK_NAMES.test(textOf(pub[1])) ? textOf(pub[1]).replace(/\s+/g, " ") : "",
+      category: type ? textOf(type[1]) : "",
+      year: year ? textOf(year[1]) : "",
+      area: area ? textOf(area[1]) : "",
+      status: bzM ? textOf(bzM[1]) : "",
+      episodeCount: episodes.length,
+    };
+    if (!book.name) throw fail("unavailable", `没有找到这本书（${id}）`);
+    return { book, episodes };
+  }
+
+  const albumCache = new Map();
+  const episodeIndex = new Map();
+
+  async function loadAlbum(id) {
+    const key = String(id || "").trim().replace(/^album:/, "");
+    if (!/^\d+$/.test(key)) throw fail("unavailable", "无效的书籍编号");
+    const cached = albumCache.get(key);
+    if (cached && Date.now() - cached.at < PAGE_TTL) return cached.data;
+    const html = await pageHtml(`/mp3/${key}.html`);
+    const data = parseAlbumPage(html, key);
+    albumCache.set(key, { data, at: Date.now() });
+    if (albumCache.size > 30) {
+      const oldest = [...albumCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) albumCache.delete(oldest[0]);
+    }
+    return data;
+  }
+
+  function indexEpisodes(book, episodes) {
+    episodes.forEach((item, index) => {
+      episodeIndex.set(`${book.id}:${item.sid}-${item.nid}`, { ...item, index });
+    });
+  }
+
+  // ---------- 首页 ----------
+
+  function parseFeatured(html) {
     const out = [];
     const seen = new Set();
-    const starts = [];
-    for (const m of s.matchAll(/<div class="(?:outdiv|category-div)"/gi)) starts.push(m.index || 0);
-    if (!starts.length) starts.push(0);
-    for (let i = 0; i < starts.length; i++) {
-      const chunk = s.slice(starts[i], starts[i + 1] || s.length);
-      const nameM = /<h3>([\s\S]{0,120}?)<\/h3>/.exec(chunk);
-      if (!nameM) continue;
-      const name = clean(nameM[1]);
-      if (!name || name.length < 2) continue;
-      let path = "";
-      for (const a of chunk.matchAll(/<a\b([^>]*)>/gi)) {
-        const href = attr(a[1], "href");
-        if (BOOK_RE.test(href)) {
-          path = href;
-          break;
-        }
-      }
-      if (!path || seen.has(path)) continue;
-      seen.add(path);
-      const spanM = /<span>([^<]{1,20})<\/span>/.exec(chunk);
-      const anchor = spanM ? clean(spanM[1]) : "";
-      const introM = /<div class="intro[^"]*">([\s\S]{0,400}?)<\/div>/.exec(chunk);
-      const intro = introM ? clean(introM[1]).replace(/^介绍：/, "") : "";
-      const cover = imageFrom(chunk);
-      const track = makeTrack(path, name, {
-        artists: anchor ? [{ name: anchor, id: "" }] : [],
-        album: { id: path, name: name, imageUrl: cover },
-      });
-      track.intro = intro;
-      knownTracks.set(String(track.id), track);
-      out.push(track);
-      if (limit && out.length >= limit) break;
+    const blocks = String(html).split('<li class="channel-silder-panel">').slice(1);
+    for (const block of blocks) {
+      const id = (block.match(/href=["']\/mp3\/(\d+)\.html["']/) || [])[1];
+      if (!id || seen.has(id)) continue;
+      const img = (block.match(/<img[^>]*src=["']([^"']+)["']/) || [])[1];
+      const titleM = block.match(/<a[^>]*title=["']([^"']+)["']/i)
+        || block.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
+      const name = titleM ? textOf(titleM[1]) : "";
+      if (!name) continue;
+      seen.add(id);
+      out.push({ id, name, imageUrl: img ? absolute(img[1]) : "", publisher: "", category: "", episodeCount: 0 });
     }
     return out;
   }
 
-  /* 书页：h1 书名、封面 amp-img、评书者、状态、简介、章节列表（info-chapters 块） */
-  async function bookInfo(path) {
-    const page = await html(path);
-    const title = clean((page.match(/<h1>([\s\S]{0,120}?)<\/h1>/) || [])[1] || (page.match(/<title>([^<|_]+)/) || [])[1] || "");
-    const cover = imageFrom(page) || (page.match(/\/uploads\/[^\s"'<>]+\.(?:jpg|jpeg|png|webp)/i) || [])[0] || "";
-    const anchor = clean((page.match(/评书者：([^<]{1,20})/) || [])[1] || "");
-    const status = clean((page.match(/状\s*态：([^<，,。]{1,10})/) || [])[1] || "");
-    const introM = /<div class="info-main-intro">([\s\S]{0,3000}?)<\/div>/.exec(page);
-    let desc = introM ? clean(introM[1]) : "";
-    if (!desc) desc = clean((page.match(/<meta\s+name="description"\s+content="([^"]+)"/i) || [])[1] || "");
-    desc = desc.replace(/^[^\s，,]*简介：/, "");
-    const chapters = [];
-    const seen = new Set();
-    /* 页面里有两块章节区：先「最新章节」（倒序几条），后「目录」（正序全量），取后者 */
-    const zone =
-      (/<div class="info-chapters-title"><strong>[^<]{0,60}目录<\/strong><\/div>\s*<div class="info-chapters[^"]*">([\s\S]*?)<\/ul>/.exec(page) || [])[1] ||
-      (/<div class="info-chapters[^"]*">([\s\S]*?)<\/ul>/.exec(page) || [])[1] ||
-      page;
-    for (const m of zone.matchAll(/<a\b([^>]*)>([^<]{1,40})<\/a>/gi)) {
-      const href = attr(m[1], "href");
-      if (!EP_RE.test(href) || seen.has(href)) continue;
-      seen.add(href);
-      chapters.push({ path: href, name: clean(m[2]) || clean(attr(m[1], "title")) });
+  function cleanHeading(inner) {
+    const source = String(inner);
+    // 分栏标题里常带一条 "更多XX >>" 的分类入口，用它的文字当栏目名
+    const more = source.match(/更多\s*([^<»>]+)/);
+    if (more) return more[1].replace(/\s*>>.*$/, "").trim();
+    let text = source.replace(/<span[^>]*class=["']hitkey["'][^>]*>[\s\S]*?<\/span>/gi, " ");
+    text = textOf(text);
+    return text.replace(/[\s]+/g, " ").replace(/^(更多|»+|>>+)\s*/g, "").replace(/\s+(»+|>>+)$/g, "").trim();
+  }
+
+  function homeSections(html) {
+    const source = String(html);
+    const marks = [];
+    const re = /<h1[^>]*class=["']title[^"']*["'][^>]*>([\s\S]*?)<\/h1>/gi;
+    let m;
+    while ((m = re.exec(source))) marks.push({ start: m.index, end: m.index + m[0].length, title: cleanHeading(m[1]) });
+    const out = [];
+    for (let i = 0; i < marks.length; i++) {
+      const from = marks[i].end;
+      const to = i + 1 < marks.length ? marks[i + 1].start : from + 4000;
+      const body = source.slice(from, to);
+      const books = parseCards(body, 30);
+      if (!books.length) continue;
+      // 各栏目的 "XX排行榜" 与前面带封面的书单重复，只留首页总榜
+      const title = marks[i].title || "推荐";
+      if (/排行榜$/.test(title) && title !== "今日收听排行榜") continue;
+      out.push({ title, shows: books.map(toShow) });
     }
-    return { title: title || "未命名", cover: absolute(cover), anchor: anchor, status: status, desc: desc, chapters: chapters };
+    return out;
   }
-
-  function chaptersToTracks(path, info) {
-    return info.chapters.map((c, i) =>
-      makeTrack(c.path, c.name || "第 " + (i + 1) + " 集", {
-        album: { id: path, name: info.title, imageUrl: info.cover },
-        artists: info.anchor ? [{ name: info.anchor, id: "" }] : [],
-      })
-    );
-  }
-
-  /* 集页只给 articleId，音频号要把各位数字按站内脚本的规则拼出来 */
-  function apiPathOf(articleId) {
-    const s = String(articleId);
-    if (!/^\d{4,7}$/.test(s)) return "";
-    const q1 = parseInt(s.slice(0, 1), 10) + 1;
-    const q2 = parseInt(s.slice(-1), 10) + 3;
-    const q6 = parseInt(s, 10) + 250011;
-    return "/api/" + q1 + q6 + "3" + q2 + ".html";
-  }
-
-  async function audioOf(path) {
-    const page = await html(path);
-    const aid = (page.match(/var\s+articleId\s*=\s*["'](\d+)["']/) || [])[1];
-    if (!aid) {
-      /* 少数页直接内嵌音频 */
-      const direct = (page.match(/https?:[^\s"'<>\\]+\.(?:m4a|mp3)(?:\?[^\s"'<>\\]*)?/i) || [])[0];
-      if (direct) return { url: direct, referer: BASE + path };
-      return null;
-    }
-    const api = apiPathOf(aid);
-    if (!api) return null;
-    const res = await request(api, { referer: BASE + path, accept: "application/json, text/javascript, */*" });
-    const text = await res.text();
-    let body = "";
-    try {
-      const j = JSON.parse(text);
-      body = (Array.isArray(j) && j[0] && j[0].body) || "";
-    } catch (e) {
-      body = text;
-    }
-    if (!body) return null;
-    const srcM = /<source[^>]+src=["']([^"']+)["']/i.exec(body) || /src=["']([^"']+)["']/i.exec(body);
-    if (!srcM) return null;
-    let url = absolute(srcM[1].replace(/\\\//g, "/"));
-    url = url.replace(/\.flv(?=$|\?)/i, ".mp3");
-    return { url: url, referer: BASE + path };
-  }
-
-  /* ---------------------------------------------------------------- 搜索（站内无搜索，扫分类页建本地索引） */
-
-  const INDEX_KEY = "searchIndex";
-
-  async function scanIndex() {
-    const cached = stored(INDEX_KEY, null);
-    if (cached && cached.at && Date.now() - cached.at < INDEX_TTL && (cached.items || []).length) return cached.items;
-    const cats = await categories();
-    const items = [];
-    const seen = new Set();
-    for (const c of cats) {
-      try {
-        const list = bookBlocks(await html("/" + c.id + "/"), 60);
-        for (const t of list) {
-          if (seen.has(t.id)) continue;
-          seen.add(t.id);
-          items.push({ id: t.id, name: t.name, anchor: (t.artists[0] || {}).name || "", imageUrl: (t.album || {}).imageUrl || "" });
-        }
-      } catch (e) {
-        /* 单个分类失败不影响索引 */
-      }
-    }
-    if (items.length) keep(INDEX_KEY, { at: Date.now(), items: items.slice(0, 1500) });
-    return items;
-  }
-
-  async function search(args) {
-    const query = String((args && args.query) || "").trim();
-    const kind = (args && args.kind) || "tracks";
-    const offset = Number((args && args.offset) || 0);
-    if (kind !== "tracks" && kind !== "track") return { tracks: [], more: false };
-    if (!query) return { tracks: [], more: false };
-    let items = [];
-    try {
-      items = await scanIndex();
-    } catch (e) {
-      return { tracks: [], more: false };
-    }
-    const core = query.replace(/[《》\s]/g, "").toLowerCase();
-    const hits = items
-      .filter((it) => (it.name + " " + (it.anchor || "")).replace(/\s/g, "").toLowerCase().indexOf(core) >= 0)
-      .slice(0, 80);
-    const tracks = hits.map((it) =>
-      makeTrack(it.id, it.name, {
-        artists: it.anchor ? [{ name: it.anchor, id: "" }] : [],
-        album: { id: it.id, name: it.name, imageUrl: it.imageUrl || "" },
-      })
-    );
-    remember(tracks);
-    return { tracks: tracks.slice(offset, offset + 20), more: tracks.length > offset + 20 };
-  }
-
-  function suggest(args) {
-    const query = String((args && args.query) || "").trim();
-    if (!query) return [];
-    const items = stored(INDEX_KEY, { items: [] }).items || [];
-    const core = query.replace(/[《》\s]/g, "").toLowerCase();
-    return items
-      .filter((it) => String(it.name || "").replace(/\s/g, "").toLowerCase().indexOf(core) >= 0)
-      .slice(0, 6)
-      .map((it) => it.name);
-  }
-
-  /* ---------------------------------------------------------------- 视图 */
 
   async function home() {
-    const page = await html("/");
-    const cats = navCats(page);
-    if (cats.length) {
-      catCache = cats;
-      keep("cats", cats);
-    }
-    const list = bookBlocks(page, 40);
-    remember(list);
+    const html = await pageHtml("/");
     const sections = [];
-    if (list.length) sections.push({ title: "最新评书", tracks: list, pageTitle: CFG.name });
-    const links = cats.length ? cats.map((c) => ({ title: c.name, page: "cat:" + c.id + ":1" })) : catLinks();
-    if (links.length) sections.push({ title: "按评书者看", links: links });
-    return { title: CFG.name, subtitle: CFG.subtitle, sections: sections };
-  }
-
-  async function browse(args) {
-    const raw = String((args && args.page) || "");
-    const cats = await categories();
-    const links = cats.map((c) => ({ title: c.name, page: "cat:" + c.id + ":1" }));
-    if (!raw || raw === "categories") return { title: CFG.name + " 分类", sections: [{ title: "评书者", links: links }] };
-    const m = /^cat:([a-z0-9]{4,8}):([0-9]+)$/.exec(raw);
-    if (!m) throw fail("unavailable", "没有这个页面");
-    const id = m[1];
-    const pageNo = Number(m[2]) || 1;
-    /* 分类页是单页，没有 index_2.html 这类分页 */
-    const list = bookBlocks(await html("/" + id + "/"), 80);
-    remember(list);
+    const featured = parseFeatured(html);
+    if (featured.length) sections.push({ title: "焦点推荐", shows: featured.map(toShow) });
+    for (const section of homeSections(html)) sections.push(section);
+    if (!sections.length) {
+      const books = parseCards(html, 40);
+      if (books.length) sections.push({ title: "有声小说", shows: books.map(toShow) });
+    }
+    sections.push({
+      title: "按分类找书",
+      links: CATEGORIES.map((cat) => ({ title: cat.name, page: `cat:${cat.id}:1` })),
+    });
     return {
-      title: catName(id),
-      subtitle: CFG.name + (pageNo > 1 ? " · 第 " + pageNo + " 页" : ""),
-      sections: [{ title: catName(id) + "的作品", tracks: list }].concat(links.length ? [{ title: "其他评书者", links: links.filter((l) => l.page !== "cat:" + id + ":1").slice(0, 6) }] : []),
+      title: "玫瑰听书网",
+      subtitle: "有声小说、评书、相声，在线收听",
+      sections,
     };
   }
 
-  async function album(args) {
-    let key = String((args && args.id) || "");
-    if (!key.startsWith("/")) {
-      const t = trackBy(key);
-      if (t) key = t.id;
-    }
-    if (!BOOK_RE.test(key)) throw fail("invalid", "没有这本评书");
-    const info = await bookInfo(key);
-    const tracks = chaptersToTracks(key, info);
-    remember(tracks);
-    const notes = [
-      info.anchor ? "评书者：" + info.anchor : "",
-      info.status ? "状态：" + info.status : "",
-      info.chapters.length ? "共 " + info.chapters.length + " 集" : "",
-    ].filter(Boolean).join(" · ");
+  // ---------- 分类页 ----------
+
+  function pagerOf(html) {
+    const m = String(html).match(/页次\s*:\s*(\d+)\s*\/\s*(\d+)\s*页/);
+    if (!m) return { current: 1, total: 1 };
+    return { current: Number(m[1]), total: Number(m[2]) };
+  }
+
+  async function categoryPage(id, n) {
+    const cat = CATEGORIES.find((item) => String(item.id) === String(id));
+    if (!cat) throw fail("unavailable", "没有这个分类");
+    const current = Math.max(1, Number(n) || 1);
+    const html = await pageHtml(current === 1 ? `/mg/${cat.id}.html` : `/mg/${cat.id}-${current}.html`);
+    const books = parseCards(html, 25);
+    const pager = pagerOf(html);
     return {
-      album: {
-        id: key,
-        name: info.title,
-        imageUrl: info.cover || undefined,
-        artists: info.anchor ? [{ name: info.anchor }] : undefined,
-        description: [info.desc, notes].filter(Boolean).join("\n"),
-      },
-      tracks: tracks,
+      title: cat.name,
+      subtitle: `玫瑰听书网 · 第 ${current} 页`,
+      sections: [{
+        title: `${cat.name} · 第 ${current} 页`,
+        shows: books.map(toShow),
+        empty: "这一页没有书",
+        morePage: pager.total > current ? `cat:${cat.id}:${current + 1}` : "",
+      }],
     };
   }
 
-  async function stream(args) {
-    const raw = String((args && args.id) || "");
-    let path = raw;
-    if (!path.startsWith("/")) {
-      const t = trackBy(raw);
-      if (t) path = t.id;
+  async function browse({ page }) {
+    const value = String(page || "");
+    const cat = value.match(/^cat:(\d+):(\d+)$/);
+    if (cat) return categoryPage(cat[1], cat[2]);
+    if (value === "categories" || value === "cats") {
+      return {
+        title: "分类",
+        subtitle: "玫瑰听书网的全部栏目",
+        sections: [{
+          title: "按分类找书",
+          links: CATEGORIES.map((item) => ({ title: item.name, page: `cat:${item.id}:1` })),
+        }],
+      };
     }
-    if (!path.startsWith("/")) throw fail("invalid", "没有这一集");
-    let target = path;
-    if (BOOK_RE.test(path)) {
-      const info = await bookInfo(path);
-      if (!info.chapters.length) throw fail("unavailable", "这本评书没有可播的章节");
-      target = info.chapters[0].path;
-    } else if (!EP_RE.test(path)) {
-      throw fail("invalid", "没有这一集");
-    }
-    const audio = await audioOf(target);
-    if (!audio) throw fail("unavailable", "这一集取不到音频地址");
+    throw fail("unavailable", "没有这个页面");
+  }
+
+  // ---------- 书籍页（Show） ----------
+
+  async function show({ id, offset = 0 }) {
+    const data = await loadAlbum(id);
+    indexEpisodes(data.book, data.episodes);
+    const start = Math.max(0, Number(offset) || 0);
+    const slice = data.episodes.slice(start, start + EPISODES_PER_PAGE);
+    const tracks = slice.map((item, i) => toEpisode(data.book, item, start + i));
+    for (const track of tracks) knownTracks.set(track.id, track);
     return {
-      url: audio.url,
-      type: /\.mp3(?=$|\?)/i.test(audio.url) ? "mp3" : "m4a",
-      headers: { referer: audio.referer, "user-agent": UA },
-      title: (trackBy(raw) || {}).name || "",
+      show: toShow(data.book),
+      episodes: tracks,
+      more: start + EPISODES_PER_PAGE < data.episodes.length,
     };
   }
 
-  function lyrics() {
-    return { lrc: "" };
+  async function album({ id }) {
+    const data = await loadAlbum(id);
+    indexEpisodes(data.book, data.episodes);
+    const tracks = data.episodes.slice(0, EPISODES_PER_PAGE)
+      .map((item, i) => toEpisode(data.book, item, i));
+    for (const track of tracks) knownTracks.set(track.id, track);
+    return { album: toAlbum(data.book), tracks };
   }
 
-  function like(args) {
-    const k = String((args && args.id) || "");
+  async function subscribeShow({ id, on }) {
+    const key = String(id || "").trim().replace(/^album:/, "");
+    if (!key) return;
+    const ids = new Set(stored("subscribed", []));
+    const data = stored("showInfo", {});
+    if (on) {
+      ids.add(key);
+      if (!data[key]) {
+        try {
+          const loaded = await loadAlbum(key);
+          data[key] = toShow(loaded.book);
+          keep("showInfo", data);
+        } catch (error) { /* 详情拿不到也不影响订阅列表 */ }
+      }
+    } else {
+      ids.delete(key);
+    }
+    keep("subscribed", [...ids]);
+  }
+
+  async function shows() {
+    const ids = stored("subscribed", []).slice().reverse();
+    const data = stored("showInfo", {});
+    const list = ids.map((id) => data[id]).filter(Boolean);
+    if (list.length) return list;
+    const html = await pageHtml("/");
+    return parseCards(html, 10).map(toShow);
+  }
+
+  // ---------- 播放 ----------
+
+  const streamCache = new Map();
+  const knownTracks = new Map();
+
+  function encodeAudioUrl(value) {
+    try {
+      const parsed = new URL(String(value));
+      parsed.pathname = parsed.pathname
+        .split("/")
+        .map((segment) => {
+          try {
+            return encodeURIComponent(decodeURIComponent(segment));
+          } catch (error) {
+            return encodeURIComponent(segment);
+          }
+        })
+        .join("/");
+      return parsed.toString();
+    } catch (error) {
+      return String(value);
+    }
+  }
+
+  function parseEpisodeRef(value) {
+    const text = String(value || "").trim();
+    let m = text.match(/^(\d+):(\d+)-(\d+)$/);
+    if (m) return { album: m[1], sid: Number(m[2]), nid: Number(m[3]) };
+    // 兼容直接粘贴播放页时用的 播放ID:集 形式
+    m = text.match(/^p:(\d+):(\d+)$/);
+    if (m) return { playId: m[1], sid: 0, nid: Number(m[2]), album: "" };
+    m = text.match(/^(\d+):(\d+)$/);
+    if (m) return { album: m[1], sid: 0, nid: Number(m[2]) };
+    return null;
+  }
+
+  function directPlayId(albumId) {
+    // 书籍 ID 一般是 "120" 加上播放 ID
+    const text = String(albumId);
+    return text.startsWith("120") && text.length > 3 ? text.slice(3) : text;
+  }
+
+  async function audioUrlFor(ref) {
+    let playId = ref.playId || "";
+    if (!playId && ref.album) {
+      const known = episodeIndex.get(`${ref.album}:${ref.sid}-${ref.nid}`);
+      if (known) playId = known.playId;
+      else {
+        try {
+          const data = await loadAlbum(ref.album);
+          indexEpisodes(data.book, data.episodes);
+          const hit = data.episodes.find((item) => item.sid === ref.sid && item.nid === ref.nid);
+          if (hit) playId = hit.playId;
+        } catch (error) { /* 详情页拿不到时退回按编号推算 */ }
+        if (!playId) playId = directPlayId(ref.album);
+      }
+    }
+    if (!playId) throw fail("unavailable", "无效的分集编号");
+
+    const html = await pageHtml(`/play/${playId}-${ref.sid}-${ref.nid}.html`);
+    const now = html.match(/var\s+now\s*=\s*["']([^"']*)["']/);
+    const url = now ? unescapeHtml(now[1]).replace(/\\\//g, "/").trim() : "";
+    if (!url) throw fail("unavailable", "这一集没有给出可播放的音频地址");
+    return url;
+  }
+
+  function typeOf(url) {
+    const path = String(url).split("?")[0].split("#")[0].toLowerCase();
+    if (path.endsWith(".m4a") || path.endsWith(".mp4")) return "m4a";
+    if (path.endsWith(".aac")) return "aac";
+    if (path.endsWith(".flac")) return "flac";
+    if (path.endsWith(".ogg") || path.endsWith(".opus")) return "ogg";
+    if (path.endsWith(".wav")) return "wav";
+    return "mp3";
+  }
+
+  // ---------- HE-AAC 转码 ----------
+  // 站内音频全部来自喜马拉雅 CDN，文件名形如 xxx-aacv2-48K.m4a，编码是 HE-AAC v2。
+  // 这种文件能正常下载（HTTP 200/206），但部分播放器（含 MyGo 当前版本）解不出声音，
+  // 表现出来就是"点了播放没反应"。这里按我听评书网插件（qmtsw）的做法，
+  // 用本机 ffmpeg 转成 MP3 后交给播放器，结果落在插件数据目录里复用。
+
+  const TC_SLOTS = 8;
+  const isWindows = () => /win/i.test(host.platform || "");
+
+  function settingOf(key) {
+    try {
+      return host.setting ? host.setting(key) : "";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function transcodeOn() {
+    const value = settingOf("transcode");
+    if (value === undefined || value === null || value === "") return true;
+    return String(value) !== "0";
+  }
+
+  function ffmpegCandidates() {
+    const list = [];
+    // 播放器自带的 ffmpeg 优先：宿主校验过的内置二进制会作为 host.ffmpegPath 给插件，
+    // 用户不用再装系统 ffmpeg。
+    const builtin = typeof host.ffmpegPath === "string" ? String(host.ffmpegPath) : "";
+    if (builtin) list.push(builtin);
+    const custom = String(settingOf("ffmpegPath") || "").trim();
+    if (custom) list.push(custom);
+    if (isWindows()) {
+      list.push("ffmpeg.exe", "ffmpeg");
+      list.push("C:\\ffmpeg\\bin\\ffmpeg.exe", "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe");
+    } else {
+      list.push("ffmpeg", "/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg", "/snap/bin/ffmpeg");
+    }
+    // 兜底：host.dataDir 是 <数据目录>/plugin-data/<id>，内置 ffmpeg 放在 <数据目录>/ffmpeg/ffmpeg.exe
+    if (isWindows()) {
+      const dd = String(host.dataDir || "");
+      const up = dd.replace(/[\\/]plugin-data[\\/].*$/i, "");
+      if (up && up !== dd) list.push(up + "\\ffmpeg\\ffmpeg.exe");
+    }
+    return [...new Set(list)];
+  }
+
+  function localPathFor(slot) {
+    const dir = String(host.dataDir || "").replace(/[\\/]+$/, "");
+    if (!dir) throw new Error("客户端没有提供插件数据目录，无法缓存转码结果");
+    return `${dir}${isWindows() ? "\\" : "/"}nvcmg-${slot}.mp3`;
+  }
+
+  function fileURL(path) {
+    let value = String(path).replace(/\\/g, "/");
+    if (/^[A-Za-z]:/.test(value)) value = "/" + value;
+    if (!value.startsWith("/")) value = "/" + value;
+    return "file://" + value.split("/").map((part) => encodeURIComponent(part).replace(/%3A/gi, ":")).join("/");
+  }
+
+  async function runFFmpeg(url, target) {
+    if (typeof host.spawn !== "function") throw new Error("当前客户端版本不允许插件调用外部程序");
+    // 分两类保留报错：ffmpeg 真跑起来了但转码失败（带它自己的 stderr，最有用），
+    // 以及压根没启动（找不到 / 被权限拒）。别让后面一个「路径不存在」把前面
+    // 真正的 ffmpeg 报错盖掉。
+    let launched = "";
+    let early = "";
+    for (const bin of ffmpegCandidates()) {
+      let proc = null;
+      try {
+        proc = host.spawn(bin, [
+          "-y", "-hide_banner", "-loglevel", "error",
+          "-headers", `Referer: ${REFERER}\r\n`,
+          "-user_agent", UA,
+          "-i", url,
+          "-vn", "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "64k",
+          "-f", "mp3", target,
+        ]);
+      } catch (error) {
+        early = early || `${bin}: ${error}`;
+        continue;
+      }
+      if (!proc) { early = early || `${bin}: 系统拒绝启动`; continue; }
+      let code = 0;
+      try { code = await proc.wait(); } catch (error) { early = early || `${bin}: ${error}`; continue; }
+      let said = "";
+      try { said = (await proc.errorOutput()) || ""; } catch (error) { /* 忽略取日志失败 */ }
+      if ((code === undefined || code === null || code === 0) && !said) return;
+      const msg = `${bin}: ${String(said).trim().slice(0, 160) || `退出码 ${code}`}`;
+      // 优先记住带 ffmpeg 自己 stderr 的那条；都没有 stderr 时记住第一条退出码。
+      if (said.trim() || !launched) launched = msg;
+    }
+    throw new Error(launched || early || "没找到 ffmpeg");
+  }
+
+  function slotHash(key) {
+    let hash = 0;
+    for (const ch of String(key)) hash = (hash * 31 + ch.charCodeAt(0)) % 1024;
+    return hash % TC_SLOTS;
+  }
+
+  async function prepareLocal(key, url) {
+    const slots = stored("tcSlots", []);
+    const list = Array.isArray(slots) ? slots.slice() : [];
+    let slot = list.indexOf(key);
+    if (slot < 0) {
+      slot = list.findIndex((item) => !item);
+      if (slot < 0) slot = slotHash(key);
+    } else {
+      return localPathFor(slot); // 这一集已经转好了
+    }
+    const path = localPathFor(slot);
+    await runFFmpeg(url, path);
+    list[slot] = key;
+    keep("tcSlots", list);
+    return path;
+  }
+
+  async function stream({ id }) {
+    const ref = parseEpisodeRef(id);
+    if (!ref) throw fail("unavailable", "无效的分集编号");
+    const key = String(id);
+
+    const cached = streamCache.get(key);
+    if (cached && Date.now() - cached.at < STREAM_TTL) return cached.result;
+
+    const url = await audioUrlFor(ref);
+    let result;
+    if (typeOf(url) === "mp3" || !transcodeOn()) {
+      result = {
+        url: encodeAudioUrl(url),
+        type: typeOf(url),
+        headers: { referer: REFERER, "user-agent": UA },
+      };
+    } else {
+      try {
+        const path = await prepareLocal(key, encodeAudioUrl(url));
+        result = { url: fileURL(path), type: "mp3", title: "" };
+      } catch (error) {
+        const why = String(error && error.message ? error.message : error);
+        let advice = "装好 ffmpeg 后重试，或在插件设置里把「转码播放」填 0 直接播放原文件。";
+        if (/allow|grant|permission/i.test(why)) {
+          advice = "到插件页这张插件卡片上点「允许程序 / Allow Programs」，再回来播放。";
+        }
+        throw fail("setup", `这一集是 HE-AAC 音频，需要本机 ffmpeg 转码才能出声（${why}）。${advice}`);
+      }
+    }
+
+    streamCache.set(key, { result, at: Date.now() });
+    if (streamCache.size > 80) {
+      const oldest = [...streamCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) streamCache.delete(oldest[0]);
+    }
+    return result;
+  }
+
+  // ---------- 喜欢 / 最近收听 ----------
+
+  function likeEpisode({ id, on }) {
+    const key = String(id || "").trim();
+    if (!key) return;
     const ids = new Set(stored("liked", []));
     const data = stored("likedTracks", {});
-    if (args && args.on) {
-      ids.add(k);
-      const t = trackBy(k);
-      if (t) {
-        data[k] = t;
+    if (on) {
+      ids.add(key);
+      const track = knownTracks.get(key);
+      if (track) {
+        data[key] = track;
         keep("likedTracks", data);
       }
-    } else ids.delete(k);
+    } else {
+      ids.delete(key);
+    }
     keep("liked", [...ids]);
   }
 
-  function isLiked(args) {
-    const s = new Set(stored("liked", []));
-    const out = {};
-    for (const id of (args && args.ids) || []) out[id] = s.has(String(id));
-    return out;
+  function like(params) {
+    return likeEpisode(params);
   }
 
-  function liked(args) {
-    const offset = Number((args && args.offset) || 0);
+  function isLiked({ ids }) {
+    const liked = new Set(stored("liked", []));
+    const result = {};
+    for (const id of ids || []) result[id] = liked.has(String(id).trim());
+    return result;
+  }
+
+  function liked({ offset = 0 } = {}) {
     const ids = stored("liked", []).slice().reverse();
-    const d = stored("likedTracks", {});
-    const t = ids.map((id) => d[id]).filter(Boolean).slice(offset, offset + 60);
-    return { tracks: t, more: ids.length > offset + 60 };
+    const data = stored("likedTracks", {});
+    return {
+      tracks: ids.map((id) => data[id]).filter(Boolean).slice(offset, offset + 60),
+      more: ids.length > offset + 60,
+    };
   }
 
-  function played(args) {
-    const k = String((args && args.id) || "");
-    const h = stored("history", []).filter((x) => x !== k);
-    h.push(k);
-    keep("history", h.slice(-40));
-    const t = knownTracks.get(k);
-    if (t) {
-      const d = stored("historyTracks", {});
-      d[k] = t;
-      for (const o of Object.keys(d)) if (h.slice(-40).indexOf(o) < 0) delete d[o];
-      keep("historyTracks", d);
+  function played({ id }) {
+    const key = String(id || "").trim();
+    if (!key) return;
+    const history = stored("history", []).filter((entry) => entry !== key);
+    history.push(key);
+    keep("history", history.slice(-60));
+    const track = knownTracks.get(key);
+    if (track) {
+      const data = stored("historyTracks", {});
+      data[key] = track;
+      const ids = new Set(history.slice(-60));
+      for (const old of Object.keys(data)) if (!ids.has(old)) delete data[old];
+      keep("historyTracks", data);
     }
   }
 
   function recent() {
-    const ids = stored("history", []).slice(-40).reverse();
-    const d = stored("historyTracks", {});
-    return ids.map((id) => d[id] || knownTracks.get(id)).filter(Boolean).slice(0, 20);
+    const ids = stored("history", []).slice().reverse();
+    const data = stored("historyTracks", {});
+    return ids.map((id) => data[id] || knownTracks.get(id)).filter(Boolean).slice(0, 20);
   }
 
   return {
@@ -33683,9 +34610,9 @@ const SRC_wpingshu = (function () {
   playlists: null,
   charts: null,
   song: null,
-  search: search,
-  suggest: suggest,
-  lyrics: lyrics,
+  search: null,
+  suggest: null,
+  lyrics: null,
   stream: stream,
   like: like,
   isLiked: isLiked,
@@ -33733,6 +34660,7 @@ const SRC_LIST = [
   { id: "damifan-music", name: "大米饭", cat: "音乐", description: "大米饭的推荐、随机、标签、歌单与搜索，曲库上万首，320kbps mp3 直接播放。", mod: SRC_damifan_music },
   { id: "24bit", name: "24bit无损音乐", cat: "音乐", description: "", mod: SRC_24bit },
   { id: "mvbox-plugin", name: "MvBox点歌台", cat: "音乐", description: "MvBox点歌台（space.mvbox.cn）的可播放曲库：1654 首原创/伴奏，按 73 位歌手分组，支持搜索与 CDN 直链播放。", mod: SRC_mvbox_plugin },
+  { id: "bqqq-music", name: "轻轻音乐网", cat: "音乐", description: "轻轻音乐网（www.bqqq.cc）的 MP3 在线试听：网易云热搜歌曲、五个歌曲榜单、首页新歌速递、歌词与直接播放。", mod: SRC_bqqq_music },
   { id: "dj024-music", name: "DJ024电音", cat: "DJ音乐", description: "沈阳DJ024电音传媒（www.dj024.com）的DJ舞曲、串烧与现场，带独家试听。", mod: SRC_dj024_music },
   { id: "36dj-music", name: "36DJ舞曲", cat: "DJ音乐", description: "36DJ舞曲网（www.36dj.com）的DJ舞曲、串烧与车载大碟，含中文、英文、慢摇分类与人气榜。", mod: SRC_36dj_music },
   { id: "vvdj-music", name: "清风DJ音乐网", cat: "DJ音乐", description: "清风DJ音乐网（www.vvdj.com）的DJ舞曲、串烧、慢歌连版、华语/外语Remix，带歌单、榜单和制作人主页，m4a 可拖动播放。", mod: SRC_vvdj_music },
@@ -33758,11 +34686,11 @@ const SRC_LIST = [
   { id: "tingyou", name: "听友听书", cat: "听书", description: "", mod: SRC_tingyou },
   { id: "shitou", name: "石头听书", cat: "听书", description: "", mod: SRC_shitou },
   { id: "yitingshu", name: "易听书网", cat: "听书", description: "易听书网（yitingshu.com）的有声小说、分类、搜索、专辑与章节播放。", mod: SRC_yitingshu },
-  { id: "ting99", name: "99听书网", cat: "听书", description: "99听书网（ting99.com）的有声小说、分类、搜索、专辑与章节播放。", mod: SRC_ting99 },
+  { id: "ting99", name: "99听书网", cat: "听书", description: "99听书网（ting99.com）的有声小说、分类、搜索、专辑与章节播放；已修正分类编号与专辑章节标题。", mod: SRC_ting99 },
   { id: "tingbook", name: "天方听书", cat: "听书", description: "", mod: SRC_tingbook },
   { id: "pingshu5", name: "单田芳评书网", cat: "评书", description: "", mod: SRC_pingshu5 },
   { id: "qmtsw", name: "我听评书网", cat: "评书", description: "我听评书网（qmtsw.com）的评书分类、搜索、专辑章节与在线播放。", mod: SRC_qmtsw },
-  { id: "wpingshu", name: "娓雅评书", cat: "评书", description: "", mod: SRC_wpingshu },
+  { id: "nvcmg", name: "玫瑰听书网", cat: "音乐", description: "", mod: SRC_nvcmg },
 ];
 /* ------------------------------------------------------------------ */
 /* 聚合层：前缀编码、页面包装、并发池                                  */
