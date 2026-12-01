@@ -2,6 +2,10 @@
 
 给 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）写的评书插件，数据来自 [www.qmtsw.com](https://www.qmtsw.com)（我听评书网）。
 
+- 插件 ID：`qmtsw`
+- 版本：`0.2.0`
+- 播放方式：`stream`
+
 无需账号，打开即用。
 
 ## 功能
@@ -26,10 +30,17 @@
 
 ## 播放
 
-站点音频多为喜马拉雅 HE-AAC，应用自身解不了，插件默认用本机 `ffmpeg` 转成 AAC-LC 再播放；设置里把「转码播放」填 `0` 可关闭。`ffmpeg` 支持 PATH、常见安装目录和 `/snap/bin/ffmpeg`，设置里也可填绝对路径。
+0.2.0 默认**直接播放**播放页 `var now` 给出的 `audio.xmcdn.com` m4a 直链，不再强制本机装 ffmpeg：
 
-2026-11-23 实测可解析 217 集专辑的完整章节列表。2026-11-24 在云主机复核时，源站首页和详情都回 `520`，属于站点侧故障；插件已做 4 次退避重试，恢复后无需改代码。
+```text
+https://www.qmtsw.com/play/5003-0-0.html
+  var now = "http://audio.xmcdn.com/group11/M04/5B/C4/wKgDa1XkbuiRpU4HAJS7_MGC080254.m4a"
+```
+
+插件会把 `http://` 换成 `https://`，实测同路径 `Range: bytes=0-2047` 返回 `206 Partial Content`、`audio/mp4`，文件是 AAC-LC，应用可直接解。部分老章节可能是 HE-AAC；真遇到无声/只有杂音，再把设置里的「转码播放」填 `1`，插件会用本机 ffmpeg 转成 AAC-LC。`ffmpeg` 支持 PATH、常见安装目录和 `/snap/bin/ffmpeg`，设置里也可填绝对路径。
+
+2026-12-01 本机实测：`/show/5003.html` 解析出《黄金瞳（郭益达）》884 集，第一集播放页取到上面这条直链，音频大小 9,747,452 字节。云主机出口访问 `www.qmtsw.com` 仍可能回 `520`，属于站点/CDN 的区域限制；本机网络正常时不受影响。
 
 ## 权限
 
-`www.qmtsw.com`、`qmtsw.com`、`*.xmcdn.com`、`img.21lizhi.com`；插件声明了 `ffmpeg` 进程权限用于转码。
+`www.qmtsw.com`、`qmtsw.com`、`*.xmcdn.com`、`img.21lizhi.com`；插件仍声明 `ffmpeg` 进程权限，但只在设置里把「转码播放」填 `1` 时才使用。

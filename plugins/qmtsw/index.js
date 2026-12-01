@@ -16,6 +16,7 @@ function clean(s) {
     .replace(/\s+/g, " ").trim();
 }
 function abs(u) { if (!u) return ""; if (/^https?:/i.test(u)) return u; if (u.startsWith("//")) return "https:" + u; return BASE + (u.startsWith("/") ? u : "/" + u); }
+function httpsUrl(u) { const s = String(u || "").trim(); return /^http:\/\//i.test(s) ? "https://" + s.slice(7) : s; }
 function idOf(v) { const m = String(v || "").match(/(?:mp3|show|book|info|ting|yun)\/?(\d+)|album:(\d+)|\b(\d+)\b/); return m ? (m[1] || m[2] || m[3]) : ""; }
 function card(id, name, image) { return { id: `album:${id}`, name: clean(name) || "未命名专辑", imageUrl: abs(image), artists: [] }; }
 function remember(list) { for (const t of list || []) { const a = t.album || t; if (a && a.id) known.set(a.id, a); } }
@@ -186,7 +187,9 @@ export async function album({ id } = {}) {
     const link = m[1]; if (seen.has(link)) continue; seen.add(link);
     const tag = m[0].slice(0, m[0].indexOf(">") + 1);
     const title = (tag.match(/title="([^"]*)"/) || [])[1] || "";
-    tracks.push({ id: link, name: clean(title) || clean(m[2]) || `第 ${tracks.length + 1} 集`, artists: speaker ? [{ id: "", name: speaker }] : [], album: { id: `album:${bid}`, name: name || "未命名专辑", imageUrl: cover }, duration: 0 });
+    let trackName = clean(title) || clean(m[2]) || `第 ${tracks.length + 1} 集`;
+    if (/^开始收听$/.test(trackName)) trackName = "第1集";
+    tracks.push({ id: link, name: trackName, artists: speaker ? [{ id: "", name: speaker }] : [], album: { id: `album:${bid}`, name: name || "未命名专辑", imageUrl: cover }, duration: 0 });
   }
   known.set(`album:${bid}`, { id: `album:${bid}`, name, imageUrl: cover, artists: speaker ? [{ id: "", name: speaker }] : [] });
   return { album: { id: `album:${bid}`, name: name || "未命名专辑", imageUrl: cover, artists: speaker ? [{ id: "", name: speaker }] : [], description: [author && `作者：${author}`, desc].filter(Boolean).join(" · ") }, tracks };
@@ -214,7 +217,7 @@ function candidates() {
   for (const p of FFMPEG_DIRS[isWindows() ? "win32" : host.platform] || []) list.push(p);
   return [...new Set(list)];
 }
-function transcodeOn() { const v = host.setting("transcode"); return v === undefined || v === null || v === "" ? true : String(v) !== "0"; }
+function transcodeOn() { const v = host.setting("transcode"); return !(v === undefined || v === null || v === "" || String(v) === "0"); }
 async function transcode(url, path, referer) {
   if (typeof host.spawn !== "function") throw new Error("host.spawn is not available");
   let last = "";
@@ -251,6 +254,8 @@ export async function stream({ id } = {}) {
   if (fn) u = decodeNow(fn[1]);
   if (!u) u = (page.match(/var\s+now\s*=\s*"([^"]+)"/i) || [])[1] || "";
   if (!u) throw fail("unavailable", "源站没有返回音频地址");
+  // 播放页给的是 http://audio.xmcdn.com/...，同一路径 https 也能 206，优先用 https。
+  u = httpsUrl(u);
   const type = audioType(u);
   if (type === "mp3") return { url: u, type: "mp3", headers: { referer: abs(target), "user-agent": UA }, title: "" };
   if (!transcodeOn()) return { url: u, type: "m4a", headers: { referer: abs(target), "user-agent": UA }, title: "" };

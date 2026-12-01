@@ -85,7 +85,7 @@
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | [单田芳评书网](plugins/pingshu5/) | [www.pingshu5.net](http://www.pingshu5.net) | `pingshu5` | 0.1.1 | 能，源音频是微信语音、易失效，走蜻蜓 FM 兜底 |
-| 2 | [我听评书网](plugins/qmtsw/) | [www.qmtsw.com](https://www.qmtsw.com/) | `qmtsw` | 0.1.0 | 当前源站 520；此前可解析 217 集专辑章节 |
+| 2 | [我听评书网](plugins/qmtsw/) | [www.qmtsw.com](https://www.qmtsw.com/) | `qmtsw` | 0.2.0 | 能，`audio.xmcdn.com` 的 m4a 默认直连；`/play/5003-0-0.html` 实测 206，884 集专辑已解析 |
 | 3 | [娓雅评书](plugins/wpingshu/) | [www.wpingshu.com](https://www.wpingshu.com/) | `wpingshu` | 0.1.0 | 能，xmcdn 的 m4a 回 206；个别老集文件已被清，换一集听 |
 
 ## 安装
@@ -398,7 +398,7 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ### 我听评书网（qmtsw）
 
-站点：https://www.qmtsw.com。首页最新推荐，分类 `/book/<N>.html`，专辑 `/show/<id>.html`，章节 `/play/<id>-...html`；播放页的 `var now = FonHen_JieMa("...")` 解码后得到音频，个别页直接是明文 `var now = "https://...m4a"`。站点音频多为喜马拉雅 HE-AAC，默认 ffmpeg 转 AAC-LC（含 `/snap/bin/ffmpeg`）。2026-11-23 实测可解析 217 集专辑的完整章节列表；2026-11-24 云主机复核时源站首页和详情都回 `520`，插件按 4 次退避重试。
+站点：https://www.qmtsw.com。首页最新推荐，分类 `/book/<N>.html`，专辑 `/show/<id>.html`，章节 `/play/<id>-...html`；播放页的 `var now = FonHen_JieMa("...")` 解码后得到音频，个别页直接是明文 `var now = "https://...m4a"`。0.2.0 起默认直接播放 `audio.xmcdn.com` 的 m4a 直链（`http://` 自动换 `https://`），不再强制 ffmpeg；只有 HE-AAC 无声时才在设置里填 `1` 转 AAC-LC。2026-12-01 本机实测 `/show/5003.html` 解析出《黄金瞳（郭益达）》884 集，`/play/5003-0-0.html` 的 m4a 回 `206`；云主机出口仍可能 `520`，属站点侧限制，插件按 4 次退避重试。
 
 ## 聚合包（`allinone/`）
 

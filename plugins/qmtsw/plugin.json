@@ -2,7 +2,7 @@
   "id": "qmtsw",
   "name": "我听评书网",
   "description": "我听评书网（qmtsw.com）的评书分类、搜索、专辑章节与在线播放。",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
@@ -44,7 +44,7 @@
     {
       "key": "transcode",
       "label": "转码播放",
-      "help": "站点音频多为喜马拉雅 HE-AAC，应用自身解不了；默认用本机 ffmpeg 转 AAC-LC。填 0 关闭。"
+      "help": "默认直接播放播放页给出的 m4a 直链；只有遇到 HE-AAC 章节没有声音时，填 1 用本机 ffmpeg 转成 AAC-LC。"
     },
     {
       "key": "ffmpegPath",
