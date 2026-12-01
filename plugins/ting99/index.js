@@ -1,4 +1,4 @@
-const SITE = {"id": "ting99", "name": "99听书网", "base": "https://www.ting99.com", "homePath": "/", "categories": [{"name": "玄幻", "path": "/fenlei/1.html"}, {"name": "言情", "path": "/fenlei/2.html"}, {"name": "都市", "path": "/fenlei/3.html"}, {"name": "恐怖", "path": "/fenlei/4.html"}, {"name": "惊悚", "path": "/fenlei/5.html"}, {"name": "推理", "path": "/fenlei/6.html"}, {"name": "武侠", "path": "/fenlei/7.html"}, {"name": "历史", "path": "/fenlei/8.html"}, {"name": "军事", "path": "/fenlei/9.html"}, {"name": "穿越", "path": "/fenlei/10.html"}, {"name": "科幻", "path": "/fenlei/11.html"}, {"name": "网游", "path": "/fenlei/12.html"}, {"name": "评书", "path": "/fenlei/13.html"}, {"name": "戏曲", "path": "/fenlei/14.html"}, {"name": "笑话", "path": "/fenlei/15.html"}, {"name": "儿童", "path": "/fenlei/16.html"}, {"name": "财经", "path": "/fenlei/17.html"}, {"name": "广播", "path": "/fenlei/18.html"}, {"name": "诗歌", "path": "/fenlei/19.html"}, {"name": "文学", "path": "/fenlei/20.html"}, {"name": "粤语", "path": "/fenlei/21.html"}, {"name": "经典", "path": "/fenlei/22.html"}, {"name": "相声小品", "path": "/fenlei/23.html"}, {"name": "百家讲坛", "path": "/fenlei/24.html"}], "search": {"method": "POST", "path": "/search.php", "field": "searchword"}};
+const SITE = {"id": "ting99", "name": "99听书网", "base": "https://www.ting99.com", "homePath": "/", "categories": [{"name": "玄幻", "path": "/fenlei/1.html"}, {"name": "言情", "path": "/fenlei/2.html"}, {"name": "都市", "path": "/fenlei/3.html"}, {"name": "恐怖", "path": "/fenlei/4.html"}, {"name": "惊悚", "path": "/fenlei/5.html"}, {"name": "推理", "path": "/fenlei/6.html"}, {"name": "武侠", "path": "/fenlei/7.html"}, {"name": "历史", "path": "/fenlei/8.html"}, {"name": "军事", "path": "/fenlei/9.html"}, {"name": "穿越", "path": "/fenlei/10.html"}, {"name": "科幻", "path": "/fenlei/11.html"}, {"name": "网游", "path": "/fenlei/12.html"}, {"name": "评书", "path": "/fenlei/13.html"}, {"name": "戏曲", "path": "/fenlei/14.html"}, {"name": "笑话", "path": "/fenlei/15.html"}, {"name": "儿童", "path": "/fenlei/16.html"}, {"name": "财经", "path": "/fenlei/28.html"}, {"name": "广播", "path": "/fenlei/29.html"}, {"name": "诗歌", "path": "/fenlei/30.html"}, {"name": "文学", "path": "/fenlei/31.html"}, {"name": "相声小品", "path": "/fenlei/32.html"}, {"name": "粤语", "path": "/fenlei/33.html"}, {"name": "百家讲坛", "path": "/fenlei/34.html"}, {"name": "经典", "path": "/fenlei/35.html"}], "search": {"method": "POST", "path": "/search.php", "field": "searchword"}};
 
 const BASE = SITE.base;
 const NAME = SITE.name;
@@ -122,12 +122,9 @@ function parseCards(html) {
 export async function home() {
   const html = await fetchText(SITE.homePath || "/");
   const list = parseCards(html).slice(0, 30);
-  const cats = parseCats(html).slice(0, 30);
   if (!list.length) throw fail("unavailable", "首页没有解析到内容，源站可能改版");
   remember(list);
-  const sections = [{ title: "最新推荐", albums: list }];
-  if (cats.length) sections.push({ title: "分类", links: cats.map((c) => ({ title: c.name, page: `cat:${encodeURIComponent(c.name + "|" + (c.path || ""))}:1` })) });
-  return { title: NAME, subtitle: "有声小说 · 评书", sections };
+  return { title: NAME, subtitle: "有声小说 · 评书", sections: [{ title: "最近更新", albums: list }] };
 }
 
 function parseCatPage(raw) {
@@ -146,7 +143,13 @@ export async function browse({ page } = {}) {
   let path = cat.path;
   if (cat.page > 1) path = path.replace(/(\.html|\/)$/, `-${cat.page}$1`).replace(/-1\.html$/, ".html");
   const html = await fetchText(path);
-  const list = parseCards(html);
+  const at = html.indexOf('class="clist"');
+  let scope = html;
+  if (at >= 0) {
+    const end = html.indexOf("</ul>", at);
+    scope = html.slice(at, end > 0 ? end : at + 5000);
+  }
+  const list = parseCards(scope);
   remember(list);
   return { title: cat.name, subtitle: `第 ${cat.page} 页`, sections: [{ title: `${cat.name} · 第 ${cat.page} 页`, albums: list }] };
 }
@@ -191,21 +194,28 @@ const TRACK_RES = [
   /href=['"](\/book\/[0-9]+\/[0-9]+\.html)['"][^>]*>([\s\S]*?)<\/a>/gi,
   /href=['"](\/yun\/[0-9]+-0-[0-9]+\.html)['"][^>]*>([\s\S]*?)<\/a>/gi,
 ];
+function trackName(raw, index) {
+  let nm = clean(raw)
+    .replace(/https?:\/\/[^\s<>"']+/gi, "")
+    .replace(/\b(?:m4a|mp3|aac)(?:\?[^\s]*)?$/gi, "")
+    .replace(/^.*?章节[_-]/, "").replace(/在线收听$/, "").trim();
+  if (!nm || /^(开始收听|立即播放|播放|下载|查看全部章节|上一集|下一集|上一页|下一页)$/.test(nm)) return `第 ${index + 1} 集`;
+  return nm;
+}
 function parseTracks(html, bid, name, cover, speaker) {
   const tracks = []; const seen = new Set();
-  for (const re of TRACK_RES) {
+  const blocks = [...String(html || "").matchAll(/<ul[^>]*class="[^"]*(?:compress|playlist|booklist)[^"]*"[^>]*>([\s\S]*?)<\/ul>/gi)].map((m) => m[1]);
+  const scopes = blocks.length ? blocks : [String(html || "")];
+  for (const body of scopes) for (const re of TRACK_RES) {
     re.lastIndex = 0; let m;
-    while ((m = re.exec(html))) {
+    while ((m = re.exec(body))) {
       const link = m[1];
       if (seen.has(link)) continue;
       if (bid && !link.includes(`/${bid}/`) && !link.includes(`-${bid}-`) && !new RegExp(`/${bid}-`).test(link) && !new RegExp(`/${bid}/`).test(link)) continue;
       seen.add(link);
       const tag = m[0].slice(0, m[0].indexOf(">") + 1);
       const title = (tag.match(/title=["']([^"']*)["']/) || [])[1] || "";
-      let nm = clean(title) || clean(m[2]) || `第 ${tracks.length + 1} 集`;
-      nm = nm.replace(/^.*?章节[_-]/, "").replace(/在线收听$/, "").trim();
-      if (nm === "开始收听") nm = `第 ${tracks.length + 1} 集`;
-      else if (/^(立即播放|播放|下载|查看全部章节)$/.test(nm)) continue;
+      const nm = trackName(title || m[2], tracks.length);
       tracks.push({ id: link, name: nm, artists: speaker ? [{ id: "", name: speaker }] : [], album: { id: `album:${bid}`, name, imageUrl: cover }, duration: 0 });
     }
   }
@@ -218,7 +228,7 @@ export async function album({ id } = {}) {
   const html = await fetchText(path);
   let name = clean((html.match(/<h1[^>]*>([^<]*)/i) || [])[1]);
   if (!name) name = clean((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]).split(/[-_|]/)[0];
-  name = name.replace(/有声小说|全集/g, "").trim();
+  name = name.replace(/有声小说|全集/g, "").replace(/\s*文\/.*$/g, "").trim();
   const parsedCover = abs((html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i) || html.match(/<img[^>]+(?:class="(?:imgd|lazyload|imga|bookimg)"|data-original|data-src)[^>]+(?:src|data-original|data-src)="([^"]+)"/i) || html.match(/<img[^>]+src="([^"]+)"/i) || [])[1] || "");
   const cover = (known.get(id) && known.get(id).imageUrl) || parsedCover;
   const speaker = clean((html.match(/(?:播音|演播|主播)[：:]\s*(?:<[^>]+>)*\s*([^<<\s]{1,20})/i) || [])[1] || "");
@@ -241,6 +251,7 @@ export async function album({ id } = {}) {
 
 function decodeNow(s) { return String(s || "").split("*").filter(Boolean).map((n) => String.fromCharCode(Number(n))).join(""); }
 function audioType(u) { if (/\.mp3(?:$|\?)/i.test(u)) return "mp3"; if (/\.m4a(?:$|\?)/i.test(u)) return "m4a"; if (/\.aac(?:$|\?)/i.test(u)) return "aac"; return "mp3"; }
+function secureAudio(u) { return String(u || "").replace(/^http:\/\/([a-z0-9.-]*xmcdn\.com)\//i, "https://$1/"); }
 function looksAudio(u) {
   if (!u) return false;
   if (!/^\.|^https?:|^\/|^\/\//i.test(String(u))) return false;
@@ -271,18 +282,44 @@ const saveSlots = (v) => host.storage.set("slots", JSON.stringify(v));
 const slotOf = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 8; return h; };
 function fileFor(slot) { return `${String(host.dataDir).replace(/[\\/]+$/, "")}${isWindows() ? "\\" : "/"}${SITE.id}-${slot}.m4a`; }
 function fileURL(path) { let p = String(path).replace(/\\/g, "/"); if (!p.startsWith("/")) p = "/" + p; return "file://" + p.split("/").map((x) => encodeURIComponent(x).replace(/%3A/gi, ":")).join("/"); }
-function transcodeOn() { const v = host.setting("transcode"); return v == null || v === "" ? true : String(v) !== "0"; }
-async function transcode(url, path, referer) {
-  let last = "";
-  for (const bin of [...(host.setting("ffmpegPath") ? [host.setting("ffmpegPath")] : []), "ffmpeg", ...(FFMPEG[host.platform] || [])]) {
-    try {
-      const p = host.spawn(bin, ["-y", "-hide_banner", "-loglevel", "error", "-headers", `Referer: ${referer}\r\n`, "-user_agent", UA, "-i", url, "-vn", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", path]);
-      const code = await p.wait(); const err = await p.errorOutput();
-      if ((code == null || code === 0) && !err) return;
-      last = `${bin}: ${String(err).slice(0, 160) || code}`;
-    } catch (e) { last = `${bin}: ${e && e.message ? e.message : e}`; }
+function transcodeOn() { const v = host.setting("transcode"); return v == null || String(v).trim() === "" ? false : /^(1|true|on|yes)$/i.test(String(v).trim()); }
+function candidates() {
+  const list = [];
+  // 播放器 3.0.94 起自带 ffmpeg，宿主会把路径放进 host.ffmpegPath，优先用它。
+  const builtin = typeof host.ffmpegPath === "string" ? String(host.ffmpegPath) : "";
+  if (builtin) list.push(builtin);
+  const custom = host.setting("ffmpegPath");
+  if (custom) list.push(String(custom));
+  if (isWindows()) list.push("ffmpeg.exe", "ffmpeg");
+  else list.push("ffmpeg");
+  for (const p of FFMPEG[host.platform] || []) list.push(p);
+  // 兜底：<数据目录>/ffmpeg/ffmpeg.exe（plugin-data 往上一级）
+  if (isWindows()) {
+    const dd = String(host.dataDir || "");
+    const up = dd.replace(/[\\/]plugin-data[\\/].*$/i, "");
+    if (up && up !== dd) list.push(up + "\\ffmpeg\\ffmpeg.exe");
   }
-  throw new Error(last || "ffmpeg not found");
+  return [...new Set(list)];
+}
+async function transcode(url, path, referer) {
+  if (typeof host.spawn !== "function") throw new Error("当前客户端版本不允许插件调用外部程序");
+  let launched = "";
+  let early = "";
+  for (const bin of candidates()) {
+    let proc;
+    try {
+      proc = host.spawn(bin, ["-y", "-hide_banner", "-loglevel", "error", "-headers", `Referer: ${referer}\r\nUser-Agent: ${UA}\r\n`, "-i", url, "-vn", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", path]);
+    } catch (e) { early = early || `${bin}: ${e && e.message ? e.message : e}`; continue; }
+    if (!proc) { early = early || `${bin}: spawn refused`; continue; }
+    let code = 0;
+    try { code = await proc.wait(); } catch (e) { early = early || `${bin}: ${e && e.message ? e.message : e}`; continue; }
+    let said = "";
+    try { said = (await proc.errorOutput()) || ""; } catch (e) {}
+    if ((code == null || code === 0) && !String(said).trim()) return;
+    const msg = `${bin}: ${String(said).trim().slice(0, 160) || `exit ${code}`}`;
+    if (String(said).trim() || !launched) launched = msg;
+  }
+  throw new Error(launched || early || "ffmpeg not found");
 }
 
 export async function stream({ id } = {}) {
@@ -302,7 +339,7 @@ export async function stream({ id } = {}) {
     }
   }
   if (!u) throw fail("unavailable", "源站没有返回音频地址，该站可能已关闭在线播放");
-  u = abs(u);
+  u = secureAudio(abs(u));
   const type = audioType(u);
   const headers = { referer: abs(target), "user-agent": UA };
   if (type === "mp3" || type === "aac") return { url: u, type, headers, title: "" };
@@ -314,7 +351,10 @@ export async function stream({ id } = {}) {
     await transcode(u, path, abs(target));
     all[slot] = target; saveSlots(all);
     return { url: fileURL(path), type: "m4a", title: "" };
-  } catch (e) { throw fail("setup", `本段需要 ffmpeg 转码：${e && e.message ? e.message : e}`); }
+  } catch (e) {
+    // 没有可用的 ffmpeg 时不要挡住播放，直接回源音频，让播放器自己解码。
+    return { url: u, type, headers, title: "" };
+  }
 }
 
 export function lyrics() { return {}; }

@@ -77,7 +77,7 @@
 | 18 | [听友听书](plugins/tingyou/) | [www.tingyou.fm](https://www.tingyou.fm/listening) | `tingyou` | 0.1.0 | 206 可播（实测 mp3） |
 | 19 | [石头听书](plugins/shitou/) | [www.shitou.club](https://www.shitou.club/list/cls/10042.html) | `shitou` | 0.2.0 | 能，B 站 m4s 直连、边下边播（应用自己能解 fMP4 里的 AAC-LC）；本机有 ffmpeg 时先重封装到本地，拖动更顺 |
 | 20 | [易听书网](plugins/yitingshu/) | [www.yitingshu.com](https://www.yitingshu.com/) | `yitingshu` | 0.1.0 | 首页/专辑可用，xmcdn m4a 直链已取得；当前云主机出口被 CDN 403 |
-| 21 | [99听书网](plugins/ting99/) | [www.ting99.com](https://www.ting99.com/) | `ting99` | 0.1.0 | 首页可用；专辑/播放页当前 520，源站恢复后可播 |
+| 21 | [99听书网](plugins/ting99/) | [www.ting99.com](https://www.ting99.com/) | `ting99` | 0.2.1 | 首页专辑卡片、24 分类与完整章节列表；默认直连 m4a，无需 ffmpeg |
 | 22 | [天方听书](plugins/tingbook/) | [www.tingbook.com](https://www.tingbook.com/) | `tingbook` | 1.2.0 | 能，音频在 `node.tingbook.com`（mp3、公开可读、Range 206）；取直链要登录态，支持微信扫码登录与「我的书架」 |
 
 ### 评书（3 个）
@@ -394,7 +394,9 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ### 99听书网（ting99）
 
-站点：https://www.ting99.com。首页最新推荐，24 个分类 `/fenlei/<N>.html`，搜索 `POST /search.php` 的 `searchword`，专辑 `/book/<id>.html`，章节 `/play/<id>-0-<index>.html`。音频是 xmcdn m4a，部分 HE-AAC，默认 ffmpeg 转 AAC-LC。2026-11-23 实测播放页能取到 m4a 直链；2026-11-24 云主机复核时首页可用，专辑页与播放页被 Cloudflare 回 `520`，插件按 5 次退避重试。
+站点：https://www.ting99.com。首页「最近更新」专辑卡片，24 个分类 `/fenlei/<N>.html`（1-16、28-35），搜索 `POST /search.php` 的 `searchword`，专辑 `/mp3/<id>.html`，章节 `/play/<id>-0-<index>.html`。分类页只解析 `div.clist` 主列表，专辑页只解析 `ul.compress` 章节列表，并剔除 `title` 里的 m4a 直链后缀。音频是 xmcdn m4a，统一升级为 HTTPS；0.2.1 起默认直连播放，填 `transcode=1` 才用 ffmpeg，转码失败自动回退。
+
+2026-12-01 复核：中国境内本地网络首页/专辑/播放页均 200，示例《首席医官》播放页取到 `https://audio.xmcdn.com/group11/M05/57/27/wKgDa1XafiyA1uqtAMtP7BgtM7E504.m4a`；海外云主机除首页外仍会间歇 `520`，插件按 5 次退避重试。
 
 ### 我听评书网（qmtsw）
 

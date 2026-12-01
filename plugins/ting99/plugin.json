@@ -1,8 +1,8 @@
 {
   "id": "ting99",
   "name": "99听书网",
-  "description": "99听书网（ting99.com）的有声小说、分类、搜索、专辑与章节播放。",
-  "version": "0.1.0",
+  "description": "99听书网（ting99.com）的有声小说、分类、搜索、专辑与章节播放；已修正分类编号与专辑章节标题。",
+  "version": "0.2.1",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
@@ -42,7 +42,7 @@
     {
       "key": "transcode",
       "label": "转码播放",
-      "help": "部分音频为 HE-AAC，默认用本机 ffmpeg 转 AAC-LC。填 0 关闭。"
+      "help": "默认关闭，直接播放源 m4a。遇到 HE-AAC 无声时填 1，用本机 ffmpeg 转 AAC-LC。"
     },
     {
       "key": "ffmpegPath",
