@@ -207,6 +207,27 @@ async function playlistData(id) {
   };
 }
 
+async function enrichCovers(tracks) {
+  const pending = (tracks || []).filter((track) => track && track.id && !track.album.imageUrl);
+  let next = 0;
+  async function worker() {
+    while (next < pending.length) {
+      const track = pending[next++];
+      try {
+        const data = await api({ act: "songdetail", id: track.id });
+        const info = (data && data.data) || {};
+        if (info.cover) track.album.imageUrl = https(info.cover);
+        if (info.name) track.name = clean(info.name);
+        if (info.artists) track.artists = artistsOf(info.artists);
+      } catch (error) {
+        // 单首详情失败不影响整个列表，缺封面就留空。
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, pending.length) }, worker));
+  return tracks;
+}
+
 async function latestTracks() {
   if (latestCache && Date.now() - latestCache.at < LATEST_TTL) return latestCache.tracks;
   const tracks = [];
@@ -233,7 +254,10 @@ async function latestTracks() {
         tracks.push(track);
       }
     }
-    if (tracks.length) remember(tracks);
+    if (tracks.length) {
+      await enrichCovers(tracks);
+      remember(tracks);
+    }
   } catch (error) {
     // 首页 HTML 失败时返回空数组，首页其余部分仍然可用。
   }

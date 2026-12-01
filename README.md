@@ -41,7 +41,7 @@
 | 27 | [大米饭](plugins/damifan-music/) | [api.damifan.top](https://api.damifan.top/) | `damifan-music` | 0.1.1 | 能，APK 里的曲库在 `api.buguyy.cc`；站内 `geturl4` 恒空、`playurl` 全空（只挂夸克网盘），播放改走同源布谷按曲名匹配取酷我直链，随机 10 首 10/10 命中；返回音频总大小，进度条能显示时长 |
 | 28 | [24bit无损音乐](plugins/24bit/) | [www.24bit.net](https://www.24bit.net/) | `24bit` | 1.0.3 | 能，首页榜单实时解析并补全歌曲/歌手封面；榜单页可直接播放解析出的单曲，搜索同时列 16bit 44.1kHz 与 24bit 192kHz，单曲页取 FLAC 直链；24bit 96kHz 接口不稳定，未作主链路 |
 | 29 | [MvBox点歌台](plugins/mvbox-plugin/) | [space.mvbox.cn](https://space.mvbox.cn/) | `mvbox-plugin` | 1.4.1 | 能，内置 1654 首已验证 CDN 直链；73 位歌手分原创 1148 / 伴奏 506，支持搜索、Cookie 与账号密码登录 |
-| 30 | [轻轻音乐网](plugins/bqqq-music/) | [www.bqqq.cc](https://www.bqqq.cc/) | `bqqq-music` | 1.0.0 | 能，`puduoduo.top` 公开接口搜索/榜单/歌词，`musicurl` 取网易云 MP3/FLAC 直链，Range 206；搜索最多 50 条 |
+| 30 | [轻轻音乐网](plugins/bqqq-music/) | [www.bqqq.cc](https://www.bqqq.cc/) | `bqqq-music` | 1.0.1 | 能，`puduoduo.top` 公开接口搜索/榜单/歌词，`musicurl` 取网易云 MP3/FLAC 直链，Range 206；搜索最多 50 条，新歌速递已补齐封面 |
 
 ### DJ音乐（5 个）
 
@@ -192,7 +192,7 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 ### 轻轻音乐网（bqqq-music）
 
-站点：https://www.bqqq.cc/。页面是静态壳，搜索、详情、播放地址、歌词和歌单都走 `puduoduo.top/api.php` 的公开接口，播放地址是网易云 CDN 的 MP3/FLAC 直链，实测 `Range` 206。插件把站点导航里的五个歌单做成「热歌 / 飙升 / 日语 / 欧美 / 摇滚」五个榜单，每榜按 60 首分页；首页取热歌榜、飙升榜与首页「新歌速递」各 12 首。搜索一次最多 50 条，接口不支持翻页；站点没有公开的歌手、专辑接口，所以不设歌手页和专辑页。少数版权或地区受限歌曲会拿不到 `musicurl`，插件如实报「暂时没有可用的音频」。
+站点：https://www.bqqq.cc/。页面是静态壳，搜索、详情、播放地址、歌词和歌单都走 `puduoduo.top/api.php` 的公开接口，播放地址是网易云 CDN 的 MP3/FLAC 直链，实测 `Range` 206。插件把站点导航里的五个歌单做成「热歌 / 飙升 / 日语 / 欧美 / 摇滚」五个榜单，每榜按 60 首分页；首页取热歌榜、飙升榜与首页「新歌速递」各 12 首。搜索一次最多 50 条，接口不支持翻页；站点没有公开的歌手、专辑接口，所以不设歌手页和专辑页。少数版权或地区受限歌曲会拿不到 `musicurl`，插件如实报「暂时没有可用的音频」。1.0.1 起首页「新歌速递」解析后并发调用 `songdetail` 补齐封面，单首失败只留空该首。
 
 ## DJ音乐
 

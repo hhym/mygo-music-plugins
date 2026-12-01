@@ -2,7 +2,7 @@
   "id": "bqqq-music",
   "name": "轻轻音乐网",
   "description": "轻轻音乐网（www.bqqq.cc）的 MP3 在线试听：网易云热搜歌曲、五个歌曲榜单、首页新歌速递、歌词与直接播放。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
@@ -14,9 +14,22 @@
     ]
   },
   "navigation": [
-    { "builtin": "home" },
-    { "title": "Charts", "page": "charts", "icon": "chart" },
-    { "title": "New releases", "page": "latest", "icon": "note" },
-    { "builtin": "liked", "title": "Liked Songs" }
+    {
+      "builtin": "home"
+    },
+    {
+      "title": "Charts",
+      "page": "charts",
+      "icon": "chart"
+    },
+    {
+      "title": "New releases",
+      "page": "latest",
+      "icon": "note"
+    },
+    {
+      "builtin": "liked",
+      "title": "Liked Songs"
+    }
   ]
 }

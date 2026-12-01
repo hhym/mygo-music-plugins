@@ -4,7 +4,7 @@ MyGo Music 插件，站点：https://www.bqqq.cc/。站点页面是静态壳，�
 
 - 插件 ID：`bqqq-music`
 - 显示名：轻轻音乐网
-- 版本：`1.0.0`
+- 版本：`1.0.1`
 - 播放方式：`stream`
 - 曲库来源：网易云音乐（站点接口转发）
 
@@ -57,3 +57,8 @@ https://puduoduo.top/api.php?act=playlist&id=<歌单 id>
 - macOS / Linux：`~/.hulu-music/plugins/bqqq-music/`
 
 也可以直接用仓库 `dist/bqqq-music-1.0.0.zip` 安装。
+
+## 1.0.1 修复
+
+- 首页「新歌速递」和 `latest` 页在解析出歌曲后，并发调用 `songdetail` 补齐封面；此前这些条目只有歌名/歌手，列表封面为空。
+- 单首详情失败只留空该首封面，不影响整页。
