@@ -69,4 +69,4 @@ Cookie 登录失效时插件抛 `signIn`，App 会提示重新登录；换账号
 - 115 的接口与风控随时可能变化，插件可能随时失效，不承诺可用性；用非官方方式访问账号存在限速、风控、封号的客观风险。
 - 使用产生的任何后果由**使用者自行承担**；网盘内文件版权归上传者及权利人所有，请勿传播或公开播放无授权内容。
 
-本插件已独立为 **[hhym/mygo-music-115-plugin](https://github.com/hhym/mygo-music-115-plugin)**，完整条款见该仓库根目录 [DISCLAIMER.md](https://github.com/hhym/mygo-music-115-plugin/blob/main/DISCLAIMER.md)。
+完整条款见仓库根目录 [DISCLAIMER.md](../../DISCLAIMER.md)；`pan115` 涉及登录 Cookie、下载直链令牌与非官方访问账号，账号相关风险请务必自行评估。
