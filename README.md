@@ -4,11 +4,11 @@
 
 一共 66 个，每个站点一个目录。60 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
 
-## 插件列表（66 个）
+## 插件列表（65 个）
 
-按类型分四组：音乐 31 个、DJ音乐 5 个、听书 28 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
+按类型分四组：音乐 30 个、DJ音乐 5 个、听书 28 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
 
-### 音乐（31 个）
+### 音乐（30 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
@@ -42,57 +42,56 @@
 | 28 | [24bit无损音乐](plugins/24bit/) | [www.24bit.net](https://www.24bit.net/) | `24bit` | 1.0.3 | 能，首页榜单实时解析并补全歌曲/歌手封面；榜单页可直接播放解析出的单曲，搜索同时列 16bit 44.1kHz 与 24bit 192kHz，单曲页取 FLAC 直链；24bit 96kHz 接口不稳定，未作主链路 |
 | 29 | [MvBox点歌台](plugins/mvbox-plugin/) | [space.mvbox.cn](https://space.mvbox.cn/) | `mvbox-plugin` | 1.4.1 | 能，内置 1654 首已验证 CDN 直链；73 位歌手分原创 1148 / 伴奏 506，支持搜索、Cookie 与账号密码登录 |
 | 30 | [轻轻音乐网](plugins/bqqq-music/) | [www.bqqq.cc](https://www.bqqq.cc/) | `bqqq-music` | 1.0.1 | 能，`puduoduo.top` 公开接口搜索/榜单/歌词，`musicurl` 取网易云 MP3/FLAC 直链，Range 206；搜索最多 50 条，新歌速递已补齐封面 |
-| 31 | [115网盘](plugins/pan115/) | [115.com](https://115.com/) | `pan115` | 1.0.1 | 网盘当曲库：网页扫码登录后列目录、按文件夹播音频，直链现开现播；文件在你自己号里，能不能播取决于文件编码与会员带宽 |
 
 ### DJ音乐（5 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [DJ024电音](plugins/dj024-music/) | [www.dj024.com](https://www.dj024.com/) | `dj024-music` | 1.0.0 | 能，非独家是完整版，独家只给片段 |
-| 2 | [36DJ舞曲](plugins/36dj-music/) | [www.36dj.com](https://www.36dj.com/) | `36dj-music` | 1.0.0 | 能，m4a 直链带 vsid 令牌，可拖进度 |
-| 3 | [清风DJ音乐网](plugins/vvdj-music/) | [www.vvdj.com](https://www.vvdj.com/) | `vvdj-music` | 1.0.0 | 能，播放页 m4a 签名直链，Range 206；串烧/慢歌/华语/外语、榜单、歌单、制作人、搜索 |
-| 4 | [水晶DJ网](plugins/40dj-music/) | [www.40dj.com](https://www.40dj.com/) | `40dj-music` | 1.0.0 | 曲目页取 `"url"` 播放地址；云主机出口 503，国内网络可访问，分类走站内搜索 |
-| 5 | [嗨瑶音乐 92KK](plugins/kk92/) | [www.92kk.com](https://www.92kk.com/) | `kk92` | 1.0.1 | 能，播放页 `danceFilePath` 解码为 `st.92kk.com` 直链，实测 200 / Range；云主机出口解析 0.0.0.0，国内网络正常；付费曲目只给 64K 试听，320K 需登录 + 金币，访客搜索固定 0 条 |
+| 31 | [DJ024电音](plugins/dj024-music/) | [www.dj024.com](https://www.dj024.com/) | `dj024-music` | 1.0.0 | 能，非独家是完整版，独家只给片段 |
+| 32 | [36DJ舞曲](plugins/36dj-music/) | [www.36dj.com](https://www.36dj.com/) | `36dj-music` | 1.0.0 | 能，m4a 直链带 vsid 令牌，可拖进度 |
+| 33 | [清风DJ音乐网](plugins/vvdj-music/) | [www.vvdj.com](https://www.vvdj.com/) | `vvdj-music` | 1.0.0 | 能，播放页 m4a 签名直链，Range 206；串烧/慢歌/华语/外语、榜单、歌单、制作人、搜索 |
+| 34 | [水晶DJ网](plugins/40dj-music/) | [www.40dj.com](https://www.40dj.com/) | `40dj-music` | 1.0.0 | 曲目页取 `"url"` 播放地址；云主机出口 503，国内网络可访问，分类走站内搜索 |
+| 35 | [嗨瑶音乐 92KK](plugins/kk92/) | [www.92kk.com](https://www.92kk.com/) | `kk92` | 1.0.1 | 能，播放页 `danceFilePath` 解码为 `st.92kk.com` 直链，实测 200 / Range；云主机出口解析 0.0.0.0，国内网络正常；付费曲目只给 64K 试听，320K 需登录 + 金币，访客搜索固定 0 条 |
 
 ### 听书（28 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [猫耳FM](plugins/missevan-music/) | [www.missevan.com](https://www.missevan.com/) | `missevan-music` | 1.1.1 | 音单能，单曲是 Widevine 加密 HLS；可选蜻蜓FM 同名回退（默认关） |
-| 2 | [听书网](plugins/tingshuwang-music/) | [www.tingshuwang.cc](https://www.tingshuwang.cc/) | `tingshuwang-music` | 1.0.0 | 能，章节明文直链 |
-| 3 | [恋听网](plugins/ting55/) | [ting55.com](https://ting55.com/) | `ting55` | 1.0.0 | 能，章节 token 换 MP3；云主机出口偶尔回 503 |
-| 4 | [275听书](plugins/i275/) | [m.i275.com](https://m.i275.com) | `i275` | 0.1.1 | 能，播放页被服务端 302，走蜻蜓 FM 兜底 |
-| 5 | [听FM电台](plugins/tingfm/) | [cn.tingfm.com](https://cn.tingfm.com) | `tingfm` | 0.2.0 | 能，蜻蜓 FM 频道聚合首页，频道页 60 期，签名 m4a 可播 |
-| 6 | [悦听吧](plugins/yuetingba/) | [www.yuetingba.cn](http://www.yuetingba.cn) | `yuetingba` | 0.1.4 | 能，全站 1002 本，单集直链，失败回退蜻蜓 |
-| 7 | [85听书网](plugins/85ting/) | [www.85ting.com](https://www.85ting.com/) | `85ting` | 0.2.3 | 能，HE-AAC 用 ffmpeg 转 AAC-LC；优先用播放器自带的那份（`host.ffmpegPath`），站点 503 时约 7 秒报人话 |
-| 8 | [环球听书](plugins/hqkomics/) | [hqkomics.com](https://hqkomics.com/) | `hqkomics` | 0.1.0 | 能，喜马拉雅 CDN 的 m4a 直链，Range 206 |
-| 9 | [更快听书](plugins/gkbasic/) | [gkbasic.com](https://gkbasic.com/) | `gkbasic` | 0.1.0 | 能，同上，详情在 `/basic/` |
-| 10 | [爱上听书](plugins/kmbas/) | [kmbas.com](https://kmbas.com/) | `kmbas` | 0.2.1 | 能，首页/分类改为专辑卡片，专辑页完整章节；设置里可切升序/降序 |
-| 11 | [59听书](plugins/ting59/) | [59ting.com](https://59ting.com/) | `ting59` | 0.1.0 | 能，详情 `/ting/`，m4a 206 |
-| 12 | [三九听书](plugins/sanjiuwang/) | [sanjiuwang.com](https://sanjiuwang.com/) | `sanjiuwang` | 0.1.0 | 能，m4a 206 |
-| 13 | [瓜播听书](plugins/guabo/) | [guabo.net](https://guabo.net/) | `guabo` | 0.1.0 | 206 可播（实测 m4a） |
-| 14 | [伊薇听书](plugins/eweizhi/) | [www.eweizhi.com](https://www.eweizhi.com/) | `eweizhi` | 0.1.0 | 站点当前 520（Cloudflare 源站错误） |
-| 15 | [一一听书](plugins/eyihu/) | [eyihu.com](https://eyihu.com/) | `eyihu` | 0.1.0 | 站点当前回 503 |
-| 16 | [我爱听书](plugins/ipangxie/) | [ipangxie.com](https://ipangxie.com/) | `ipangxie` | 0.1.0 | 站点当前回 503，详情在 `/book/` |
-| 17 | [幻听听书](plugins/q062/) | [2q06.com](https://2q06.com/) | `q062` | 0.1.0 | 站点当前 520，详情在 `/view/` |
-| 18 | [听友听书](plugins/tingyou/) | [www.tingyou.fm](https://www.tingyou.fm/listening) | `tingyou` | 0.1.0 | 206 可播（实测 mp3） |
-| 19 | [石头听书](plugins/shitou/) | [www.shitou.club](https://www.shitou.club/list/cls/10042.html) | `shitou` | 0.2.0 | 能，B 站 m4s 直连、边下边播（应用自己能解 fMP4 里的 AAC-LC）；本机有 ffmpeg 时先重封装到本地，拖动更顺 |
-| 20 | [易听书网](plugins/yitingshu/) | [www.yitingshu.com](https://www.yitingshu.com/) | `yitingshu` | 0.1.0 | 首页/专辑可用，xmcdn m4a 直链已取得；当前云主机出口被 CDN 403 |
-| 21 | [99听书网](plugins/ting99/) | [www.ting99.com](https://www.ting99.com/) | `ting99` | 0.2.1 | 首页专辑卡片、24 分类与完整章节列表；默认直连 m4a，无需 ffmpeg |
-| 22 | [天方听书](plugins/tingbook/) | [www.tingbook.com](https://www.tingbook.com/) | `tingbook` | 1.2.0 | 能，音频在 `node.tingbook.com`（mp3、公开可读、Range 206）；取直链要登录态，支持微信扫码登录与「我的书架」 |
-| 23 | [听世界](plugins/tingworld/) | [www.tingworld.com](https://www.tingworld.com/) | `tingworld` | 1.0.3 | 能，xmcdn 的 m4a 实测是 HE-AAC，默认本机 ffmpeg 转 MP3（22.05 kHz/48 kbps）并预取首集与下一集；少部分书的音频在 CDN 上已失效（403/404），插件播放前会探测并提示 |
-| 24 | [小梨听书](plugins/xiaoli-tingshu/) | [audio-api.03fun.com](https://audio-api.03fun.com) | `xiaoli-tingshu` | 1.0.0 | 目录可用；ting15 回目经站内代理 206 可播，ting55 / yuetingba 的源 CDN 当前多 403/503/404 |
-| 25 | [听书吧](plugins/tsba/) | [www.xaliheng.com](https://www.xaliheng.com/) | `tsba` | 1.0.0 | 能，播放页 `var now` 给的是喜马拉雅 m4a 直链（Range 206），直接交给播放器；专辑卡片、10 分类翻页、站内 `search.php` 搜索、1873 集长篇都能解析 |
-| 26 | [好看听书网](plugins/tongdianhua/) | [www.tongdianhua.com](https://www.tongdianhua.com/) | `tongdianhua` | 1.0.0 | 能，xmcdn 的接口多为 `-aacv2-48K.m4a`（HE-AACv2），默认本机 ffmpeg 转 MP3（16 kHz 单声道 32 kbps），打开书先预转首集；长单集转码可能超过单次调用 30 秒，第二次点击秒回 |
-| 27 | [囧贼听书](plugins/jiongzei/) | [jiongzei.com](https://jiongzei.com/) | `jiongzei` | 1.0.0 | 能，单集页 `var now` 即 xmcdn m4a 直链（首集实测 200 audio/x-m4a），直接交给播放器；站内搜索要过安全验证，插件改用分类首页+首页建本地目录（约 250 部）；部分老专辑 CDN 已 `NoSuchKey`（404） |
-| 28 | [懒人听书](plugins/lrts/) | [www.lanrentingshu.com](https://www.lanrentingshu.com/) | `lrts` | 1.2.0 | 走站点同域 `/api/`：首页推荐、11 分类、8 个榜单、书籍详情与目录、`getListenPath` 的 m4a 直链（Range 206）；站内搜索需要登录 |
+| 36 | [猫耳FM](plugins/missevan-music/) | [www.missevan.com](https://www.missevan.com/) | `missevan-music` | 1.1.1 | 音单能，单曲是 Widevine 加密 HLS；可选蜻蜓FM 同名回退（默认关） |
+| 37 | [听书网](plugins/tingshuwang-music/) | [www.tingshuwang.cc](https://www.tingshuwang.cc/) | `tingshuwang-music` | 1.0.0 | 能，章节明文直链 |
+| 38 | [恋听网](plugins/ting55/) | [ting55.com](https://ting55.com/) | `ting55` | 1.0.0 | 能，章节 token 换 MP3；云主机出口偶尔回 503 |
+| 39 | [275听书](plugins/i275/) | [m.i275.com](https://m.i275.com) | `i275` | 0.1.1 | 能，播放页被服务端 302，走蜻蜓 FM 兜底 |
+| 40 | [听FM电台](plugins/tingfm/) | [cn.tingfm.com](https://cn.tingfm.com) | `tingfm` | 0.2.0 | 能，蜻蜓 FM 频道聚合首页，频道页 60 期，签名 m4a 可播 |
+| 41 | [悦听吧](plugins/yuetingba/) | [www.yuetingba.cn](http://www.yuetingba.cn) | `yuetingba` | 0.1.4 | 能，全站 1002 本，单集直链，失败回退蜻蜓 |
+| 42 | [85听书网](plugins/85ting/) | [www.85ting.com](https://www.85ting.com/) | `85ting` | 0.2.3 | 能，HE-AAC 用 ffmpeg 转 AAC-LC；优先用播放器自带的那份（`host.ffmpegPath`），站点 503 时约 7 秒报人话 |
+| 43 | [环球听书](plugins/hqkomics/) | [hqkomics.com](https://hqkomics.com/) | `hqkomics` | 0.1.0 | 能，喜马拉雅 CDN 的 m4a 直链，Range 206 |
+| 44 | [更快听书](plugins/gkbasic/) | [gkbasic.com](https://gkbasic.com/) | `gkbasic` | 0.1.0 | 能，同上，详情在 `/basic/` |
+| 45 | [爱上听书](plugins/kmbas/) | [kmbas.com](https://kmbas.com/) | `kmbas` | 0.2.1 | 能，首页/分类改为专辑卡片，专辑页完整章节；设置里可切升序/降序 |
+| 46 | [59听书](plugins/ting59/) | [59ting.com](https://59ting.com/) | `ting59` | 0.1.0 | 能，详情 `/ting/`，m4a 206 |
+| 47 | [三九听书](plugins/sanjiuwang/) | [sanjiuwang.com](https://sanjiuwang.com/) | `sanjiuwang` | 0.1.0 | 能，m4a 206 |
+| 48 | [瓜播听书](plugins/guabo/) | [guabo.net](https://guabo.net/) | `guabo` | 0.1.0 | 206 可播（实测 m4a） |
+| 49 | [伊薇听书](plugins/eweizhi/) | [www.eweizhi.com](https://www.eweizhi.com/) | `eweizhi` | 0.1.0 | 站点当前 520（Cloudflare 源站错误） |
+| 50 | [一一听书](plugins/eyihu/) | [eyihu.com](https://eyihu.com/) | `eyihu` | 0.1.0 | 站点当前回 503 |
+| 51 | [我爱听书](plugins/ipangxie/) | [ipangxie.com](https://ipangxie.com/) | `ipangxie` | 0.1.0 | 站点当前回 503，详情在 `/book/` |
+| 52 | [幻听听书](plugins/q062/) | [2q06.com](https://2q06.com/) | `q062` | 0.1.0 | 站点当前 520，详情在 `/view/` |
+| 53 | [听友听书](plugins/tingyou/) | [www.tingyou.fm](https://www.tingyou.fm/listening) | `tingyou` | 0.1.0 | 206 可播（实测 mp3） |
+| 54 | [石头听书](plugins/shitou/) | [www.shitou.club](https://www.shitou.club/list/cls/10042.html) | `shitou` | 0.2.0 | 能，B 站 m4s 直连、边下边播（应用自己能解 fMP4 里的 AAC-LC）；本机有 ffmpeg 时先重封装到本地，拖动更顺 |
+| 55 | [易听书网](plugins/yitingshu/) | [www.yitingshu.com](https://www.yitingshu.com/) | `yitingshu` | 0.1.0 | 首页/专辑可用，xmcdn m4a 直链已取得；当前云主机出口被 CDN 403 |
+| 56 | [99听书网](plugins/ting99/) | [www.ting99.com](https://www.ting99.com/) | `ting99` | 0.2.1 | 首页专辑卡片、24 分类与完整章节列表；默认直连 m4a，无需 ffmpeg |
+| 57 | [天方听书](plugins/tingbook/) | [www.tingbook.com](https://www.tingbook.com/) | `tingbook` | 1.2.0 | 能，音频在 `node.tingbook.com`（mp3、公开可读、Range 206）；取直链要登录态，支持微信扫码登录与「我的书架」 |
+| 58 | [听世界](plugins/tingworld/) | [www.tingworld.com](https://www.tingworld.com/) | `tingworld` | 1.0.3 | 能，xmcdn 的 m4a 实测是 HE-AAC，默认本机 ffmpeg 转 MP3（22.05 kHz/48 kbps）并预取首集与下一集；少部分书的音频在 CDN 上已失效（403/404），插件播放前会探测并提示 |
+| 59 | [小梨听书](plugins/xiaoli-tingshu/) | [audio-api.03fun.com](https://audio-api.03fun.com) | `xiaoli-tingshu` | 1.0.0 | 目录可用；ting15 回目经站内代理 206 可播，ting55 / yuetingba 的源 CDN 当前多 403/503/404 |
+| 60 | [听书吧](plugins/tsba/) | [www.xaliheng.com](https://www.xaliheng.com/) | `tsba` | 1.0.0 | 能，播放页 `var now` 给的是喜马拉雅 m4a 直链（Range 206），直接交给播放器；专辑卡片、10 分类翻页、站内 `search.php` 搜索、1873 集长篇都能解析 |
+| 61 | [好看听书网](plugins/tongdianhua/) | [www.tongdianhua.com](https://www.tongdianhua.com/) | `tongdianhua` | 1.0.0 | 能，xmcdn 的接口多为 `-aacv2-48K.m4a`（HE-AACv2），默认本机 ffmpeg 转 MP3（16 kHz 单声道 32 kbps），打开书先预转首集；长单集转码可能超过单次调用 30 秒，第二次点击秒回 |
+| 62 | [囧贼听书](plugins/jiongzei/) | [jiongzei.com](https://jiongzei.com/) | `jiongzei` | 1.0.0 | 能，单集页 `var now` 即 xmcdn m4a 直链（首集实测 200 audio/x-m4a），直接交给播放器；站内搜索要过安全验证，插件改用分类首页+首页建本地目录（约 250 部）；部分老专辑 CDN 已 `NoSuchKey`（404） |
+| 63 | [懒人听书](plugins/lrts/) | [www.lanrentingshu.com](https://www.lanrentingshu.com/) | `lrts` | 1.2.0 | 走站点同域 `/api/`：首页推荐、11 分类、8 个榜单、书籍详情与目录、`getListenPath` 的 m4a 直链（Range 206）；站内搜索需要登录 |
 
 ### 评书（2 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | [单田芳评书网](plugins/pingshu5/) | [www.pingshu5.net](http://www.pingshu5.net) | `pingshu5` | 0.2.1 | 能，首页与专辑页按专辑卡片展示；微信语音、xmcdn m4a 均支持，分类入口已屏蔽 |
-| 2 | [我听评书网](plugins/qmtsw/) | [www.qmtsw.com](https://www.qmtsw.com/) | `qmtsw` | 0.2.0 | 能，`audio.xmcdn.com` 的 m4a 默认直连；`/play/5003-0-0.html` 实测 206，884 集专辑已解析 |
+| 64 | [单田芳评书网](plugins/pingshu5/) | [www.pingshu5.net](http://www.pingshu5.net) | `pingshu5` | 0.2.1 | 能，首页与专辑页按专辑卡片展示；微信语音、xmcdn m4a 均支持，分类入口已屏蔽 |
+| 65 | [我听评书网](plugins/qmtsw/) | [www.qmtsw.com](https://www.qmtsw.com/) | `qmtsw` | 0.2.0 | 能，`audio.xmcdn.com` 的 m4a 默认直连；`/play/5003-0-0.html` 实测 206，884 集专辑已解析 |
 
 ## 安装
 
@@ -200,9 +199,6 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 站点：https://www.bqqq.cc/。页面是静态壳，搜索、详情、播放地址、歌词和歌单都走 `puduoduo.top/api.php` 的公开接口，播放地址是网易云 CDN 的 MP3/FLAC 直链，实测 `Range` 206。插件把站点导航里的五个歌单做成「热歌 / 飙升 / 日语 / 欧美 / 摇滚」五个榜单，每榜按 60 首分页；首页取热歌榜、飙升榜与首页「新歌速递」各 12 首。搜索一次最多 50 条，接口不支持翻页；站点没有公开的歌手、专辑接口，所以不设歌手页和专辑页。少数版权或地区受限歌曲会拿不到 `musicurl`，插件如实报「暂时没有可用的音频」。1.0.1 起首页「新歌速递」解析后并发调用 `songdetail` 补齐封面，单首失败只留空该首。
 
-### 115网盘（pan115）
-
-站点：https://115.com/。115 没有可播放的公开内容接口，插件把网盘当曲库：文件夹是专辑，里面的音频是曲目。登录用网页扫码（`host.webSignIn` 等 `UID`/`CID`/`SEID`），也支持粘贴整段 Cookie；根目录用「115.com/storage/allfiles?cid=」里的 cid 指定；列表走 `webapi.115.com/files`，播放走 `/files/download?pickcode=` 换临时直链（缓存 20 分钟）。`lvzhenbo/115-plus-desktop` 那套 `proapi.115.com/open/*` 需要 AppID + OAuth，仓库里的 `.env` 是空的、CI 用 secret 注入，普通用户走不通，所以没用它。详见 [plugins/pan115/README.md](plugins/pan115/README.md)。
 
 ## DJ音乐
 
@@ -446,14 +442,14 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ## 聚合包（`allinone/`）
 
-把全部 67 个单站插件（含未列入下表的玫瑰听书网）合成一个插件，1.0.14 起共 67 源，含 MvBox 点歌台、92KK、天方听书、听世界、好看听书网与囧贼听书，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
+把全部 66 个单站插件（含未列入下表的玫瑰听书网）合成一个插件，1.0.17 起共 66 源，含 MvBox 点歌台、92KK、天方听书、听世界、好看听书网与囧贼听书，形态照 [mygo-music-hulumusic-plugin](https://github.com/hhym/mygo-music-hulumusic-plugin)：一份 `plugin.json` + 一个 `index.js`，没有构建步骤。
 
-- 目录：`allinone/`（`index.js` 约 1.8MB，67 个源各包一层 IIFE）
+- 目录：`allinone/`（`index.js` 约 1.7MB，66 个源各包一层 IIFE）
 - 插件 id：`allinone-music`，显示名「MyGo 聚合音源」，`playback: stream`
-- 侧栏五项：首页 / 音乐（31 源）/ DJ 音乐（5 源）/ 听书（28 源）/ 评书（2 源）/ 我喜欢
+- 侧栏五项：首页 / 音乐（30 源）/ DJ 音乐（5 源）/ 听书（28 源）/ 评书（2 源）/ 我喜欢
 - 编码：track 与页面的 id 一律 `<源 id>:<源内 id>`，聚合层拆前缀分发；每个源的 `host.storage`、`host.setting` 自动加 `__<源 id>.` 前缀，收藏与历史互不串味
 - 收藏 / 最近播放在聚合层统一存一份（`lib.liked` / `lib.recent` / `lib.tracks`），跨源可见
-- `permissions.network` 合并了 235 个域名（含分发图标用的 `cdn.jsdelivr.net`），`permissions.process` 合并了 ffmpeg 相关二进制，`settings` 共 39 项且 key 带源前缀（如 `85ting.transcode`、`tingbook.cookie`）
+- `permissions.network` 合并了 229 个域名（含分发图标用的 `cdn.jsdelivr.net`），`permissions.process` 合并了 ffmpeg 相关二进制，`settings` 共 37 项且 key 带源前缀（如 `85ting.transcode`、`tingbook.cookie`）
 - 源没返回 `size` 时，聚合层补一次 `range: bytes=0-1` 探测，进度条照样有总时长（HLS 跳过）
 - 源列表、分类入口统一挂葫芦图标（`assets/hulu-music-v3.png` 192×192，经 jsdelivr 分发）；源的 track / link / album / artist / playlist 没带 `imageUrl` 时，聚合层在 `wrapTrack`、`wrapLink` 里兜同一张图，曲目行也不再是空白音符；插件页卡片的 `icon.png` 用同一张
 
