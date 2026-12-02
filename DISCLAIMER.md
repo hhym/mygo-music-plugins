@@ -2,6 +2,8 @@
 
 本仓库（`hhym/mygo-music-plugins`，下称「本仓库」）是 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）的**第三方插件合集**，与 MyGo Music 官方、与下列任何站点、平台、公司均**没有隶属或合作关系**。
 
+> **`pan115`（115 网盘）插件已独立为单独仓库：[hhym/mygo-music-115-plugin](https://github.com/hhym/mygo-music-115-plugin)**，该插件的条款以那边根目录的 [DISCLAIMER.md](https://github.com/hhym/mygo-music-115-plugin/blob/main/DISCLAIMER.md) 为准（额外覆盖 115 账号 Cookie、直链令牌、封号风险等）；本文件其余内容适用于合集内其它插件。
+
 ## 1. 性质与用途
 
 - 本仓库的每个插件都是一段运行在用户自己电脑上的**前端解析代码**：按站点公开页面与公开接口取目录、取音频地址，交给本机播放器播放。
