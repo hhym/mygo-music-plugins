@@ -1,14 +1,15 @@
 {
   "id": "456jy-music",
   "name": "456交谊舞曲网",
-  "description": "456交谊舞曲网的中四、快四、慢四、吉特巴、恰恰、桑巴等 21 个舞种，最新上传、下载热榜与搜索都能直接试听。",
-  "version": "1.0.0",
+  "description": "456交谊舞曲网的中四、快四、慢四、吉特巴、恰恰、桑巴等 21 个舞种，最新上传、下载热榜与搜索都能直接试听；支持喜欢与播放历史。",
+  "version": "1.0.1",
   "minAppVersion": "0.1.20",
   "main": "index.js",
   "playback": "stream",
   "permissions": {
     "network": [
       "www.456jy.com",
+      "m.456jy.com",
       "t.456jy.com"
     ]
   },
@@ -35,6 +36,23 @@
       "title": "下载热榜",
       "page": "hot:down",
       "icon": "chart"
+    },
+    {
+      "builtin": "liked",
+      "title": "我喜欢"
+    }
+  ],
+  "requestHeaders": [
+    {
+      "hosts": [
+        "t.456jy.com"
+      ],
+      "kinds": [
+        "audio"
+      ],
+      "headers": {
+        "referer": "http://www.456jy.com/"
+      }
     }
   ]
 }

@@ -42,7 +42,7 @@
 | 28 | [24bit无损音乐](plugins/24bit/) | [www.24bit.net](https://www.24bit.net/) | `24bit` | 1.0.3 | 能，首页榜单实时解析并补全歌曲/歌手封面；榜单页可直接播放解析出的单曲，搜索同时列 16bit 44.1kHz 与 24bit 192kHz，单曲页取 FLAC 直链；24bit 96kHz 接口不稳定，未作主链路 |
 | 29 | [MvBox点歌台](plugins/mvbox-plugin/) | [space.mvbox.cn](https://space.mvbox.cn/) | `mvbox-plugin` | 1.4.1 | 能，内置 1654 首已验证 CDN 直链；73 位歌手分原创 1148 / 伴奏 506，支持搜索、Cookie 与账号密码登录 |
 | 30 | [轻轻音乐网](plugins/bqqq-music/) | [www.bqqq.cc](https://www.bqqq.cc/) | `bqqq-music` | 1.0.1 | 能，`puduoduo.top` 公开接口搜索/榜单/歌词，`musicurl` 取网易云 MP3/FLAC 直链，Range 206；搜索最多 50 条，新歌速递已补齐封面 |
-| 31 | [456交谊舞曲网](plugins/456jy-music/) | [www.456jy.com](http://www.456jy.com/) | `456jy-music` | 1.0.0 | 能，GBK 编码的老 ASP 站，21 个舞种共两万来首；详情页 `urlht` 配 `newplay.js` 里的 `AuthUrl` 才拼出直链，实测 1.9MB 试听段、Range 206；无封面、无独立歌手字段，下载要舞币未接 |
+| 31 | [456交谊舞曲网](plugins/456jy-music/) | [www.456jy.com](http://www.456jy.com/) | `456jy-music` | 1.0.1 | 能，GBK 编码的老 ASP 站，21 个舞种共两万来首；详情页 `urlht` 配 `newplay.js` 里的 `AuthUrl` 才拼出直链，1.0.1 改走手机版 `<audio src>` 直链（一次请求拿全地址，失败再回退桌面版两段式），并补上喜欢 / 播放历史；实测 1.92MB 试听段、Range 206；无封面、无独立歌手字段，下载要舞币未接 |
 
 ### DJ音乐（5 个）
 
@@ -203,7 +203,7 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 ### 456交谊舞曲网（456jy-music）
 
-站点：http://www.456jy.com/（PC 版；`m.456jy.com` 是移动版，结构更简单但少分类）。老 ASP 站，整站 GBK 编码，**必须走 http**，https 会被 envoy 直接挡成 503。分类 `/List/<code>_<n>.html`（每页 50 条，中四 5884 条排到 118 页），最新 `/Hot/new_<n>.html`，下载热榜 `/Hot/Down_<n>.html`，本周热播 `/Hot/week_<n>.html`，搜索 `/so.asp?keyword=<GBK 字节>&page=<n>`。首页导航给了 21 个舞种 code（中四 Z4、快四 K4、慢四 M4、并四 B4、平四 pingsi、快三 K3、中三 Z3、慢三 M3、吉特巴 JTB、恰恰 QQ、桑巴 sangba、伦巴 LB、探戈 TG、摇并 YB、拉并 LP、三步踩 3BC、国标 gb、鬼步舞 GBW、广场舞 guangchangwu、DJ串烧 DSK、节日 JR），另有水兵舞 / 拉丁 / 牛仔 / 对唱等 8 个主题走关键词搜索。列表行解析靠 `/st/mp3_<aid>.html` 链接 + 标题 + 时长 + 大小，同一 aid 的试听和下载两个图标重复出现，按 aid 去重。音频要两步：详情页 `var urlht="中四舞曲/Z45898-中四、一颗痴心念过往[燕宝儿].mp3"`，域名和六位前缀在 `/inc/newplay.js` 的 `var AuthUrl = "t.456jy.com/Xj5pvj5E/"`，拼起来才是 `http://t.456jy.com/<六位段>/<urlht>`；六位段会换，每次播放现取；urlht 带中文、顿号、方括号，按 `/` 分段再 `encodeURIComponent`。实测 1.92MB 试听段、Range 206、`audio/mpeg`，不带 Referer 也能播。站点无封面、无独立歌手字段（歌手混在标题里，不硬拆），下载要舞币（`/Down/<aid>.html`）未接。
+站点：http://www.456jy.com/（PC 版；`m.456jy.com` 是移动版，结构更简单但少分类）。老 ASP 站，整站 GBK 编码，**必须走 http**，https 会被 envoy 直接挡成 503。分类 `/List/<code>_<n>.html`（每页 50 条，中四 5884 条排到 118 页），最新 `/Hot/new_<n>.html`，下载热榜 `/Hot/Down_<n>.html`，本周热播 `/Hot/week_<n>.html`，搜索 `/so.asp?keyword=<GBK 字节>&page=<n>`。首页导航给了 21 个舞种 code（中四 Z4、快四 K4、慢四 M4、并四 B4、平四 pingsi、快三 K3、中三 Z3、慢三 M3、吉特巴 JTB、恰恰 QQ、桑巴 sangba、伦巴 LB、探戈 TG、摇并 YB、拉并 LP、三步踩 3BC、国标 gb、鬼步舞 GBW、广场舞 guangchangwu、DJ串烧 DSK、节日 JR），另有水兵舞 / 拉丁 / 牛仔 / 对唱等 8 个主题走关键词搜索。列表行解析靠 `/st/mp3_<aid>.html` 链接 + 标题 + 时长 + 大小，同一 aid 的试听和下载两个图标重复出现，按 aid 去重。音频要两步：详情页 `var urlht="中四舞曲/Z45898-中四、一颗痴心念过往[燕宝儿].mp3"`，域名和六位前缀在 `/inc/newplay.js` 的 `var AuthUrl = "t.456jy.com/Xj5pvj5E/"`，拼起来才是 `http://t.456jy.com/<六位段>/<urlht>`；六位段会换，每次播放现取；urlht 带中文、顿号、方括号，按 `/` 分段再 `encodeURIComponent`。1.0.1 起播放先走手机版 `http://m.456jy.com/st/mp3_<aid>.html` 的 `<audio src>`——那里直接给完整直链，一次请求就够；取不到或 HEAD 不通再回退桌面版的两段式拼法（`urlht` + `newplay.js` 的 `AuthUrl`）。实测 1.92MB 试听段、Range 206、`audio/mpeg`，不带 Referer 也能播。喜欢 / 播放历史用 `host.storage` 存完整 track，重启后还在。站点无封面、无独立歌手字段（歌手混在标题里，不硬拆），下载要舞币（`/Down/<aid>.html`）未接。
 
 ## DJ音乐
 

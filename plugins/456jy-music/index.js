@@ -230,10 +230,17 @@ function splitTitle(raw) {
   return { dance: "", name: s }
 }
 
+const knownTracks = new Map()
+
+function rememberTrack(track) {
+  if (track && track.id) knownTracks.set(track.id, track)
+  return track
+}
+
 function makeTrack(item, extraDance) {
   const parsed = splitTitle(item.title)
   const dance = parsed.dance || extraDance || ""
-  return {
+  return rememberTrack({
     id: "m:" + item.aid,
     name: parsed.name || item.title,
     artists: [],
@@ -243,7 +250,7 @@ function makeTrack(item, extraDance) {
       imageUrl: "",
     },
     duration: (item.secs || 0) * 1000,
-  }
+  })
 }
 
 /* ---------------- 页面解析 ---------------- */
@@ -474,7 +481,7 @@ export async function song({ id }) {
   const d = parseDetail(html)
   const parsed = splitTitle(d.name)
   const dance = d.dance || parsed.dance
-  return {
+  return rememberTrack({
     id: "m:" + aid,
     name: parsed.name || d.name || t("未知舞曲"),
     artists: [],
@@ -484,11 +491,43 @@ export async function song({ id }) {
       imageUrl: "",
     },
     duration: (d.secs || 0) * 1000,
+  })
+}
+
+const MOBILE = "http://m.456jy.com"
+
+// 手机版详情页的 <audio src> 直接就是完整直链（域名 + 六位段 + 中文路径都在），
+// 比 newplay.js 那套少一次请求，先试它，失败再回退桌面版的两段式拼法
+async function mobileAudio(aid) {
+  try {
+    const page = MOBILE + "/st/mp3_" + aid + ".html"
+    const text = await get(page, { referer: MOBILE + "/" })
+    const m = /<audio[^>]*src=["']([^"']+)["']/i.exec(text)
+    return m ? unescape(m[1]).replace(/\\\//g, "/").trim() : ""
+  } catch (e) {
+    return ""
   }
+}
+
+// 整串 encodeURIComponent 会把 http:// 也编掉，按 host 和路径分开处理
+function encodeUrl(u) {
+  const m = /^(https?:\/\/[^/]+)(\/.*)?$/i.exec(u)
+  if (!m) return encodeURI(u)
+  return m[1] + encodePath(m[2] || "")
 }
 
 export async function stream({ id }) {
   const aid = aidOf(id)
+
+  const direct = await mobileAudio(aid)
+  if (direct) {
+    const url = encodeUrl(direct)
+    const size = await headSize(url)
+    if (size > 0) {
+      return { url, type: "mp3", size, headers: { referer: MOBILE + "/st/mp3_" + aid + ".html" } }
+    }
+  }
+
   const html = await get("/st/mp3_" + aid + ".html", { referer: BASE + "/st/mp3_" + aid + ".html" })
   const d = parseDetail(html)
   if (!d.urlht) throw fail("unavailable", t("这首没有提供试听"))
@@ -506,4 +545,81 @@ export async function stream({ id }) {
   const url = /^https?:/i.test(prefix) ? prefix + encodePath(d.urlht) : "http://" + prefix + encodePath(d.urlht)
   const size = (await headSize(url)) || d.bytes || 0
   return { url, type: "mp3", size }
+}
+
+/* ---------------- 喜欢与播放历史 ---------------- */
+
+function storageGet(key, fallback) {
+  try {
+    const value = host.storage.get(key)
+    return value === undefined || value === null ? fallback : value
+  } catch (e) {
+    return fallback
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    host.storage.set(key, value)
+  } catch (e) {}
+}
+
+export function like({ id, on }) {
+  const key = String(id || "")
+  if (!key) return
+  const ids = new Set(storageGet("liked", []))
+  const data = storageGet("likedTracks", {})
+  if (on) {
+    ids.add(key)
+    const track = knownTracks.get(key)
+    if (track) {
+      data[key] = track
+      storageSet("likedTracks", data)
+    }
+  } else {
+    ids.delete(key)
+  }
+  storageSet("liked", Array.from(ids))
+}
+
+export function isLiked({ ids }) {
+  const likedIds = new Set(storageGet("liked", []))
+  const out = {}
+  for (const id of ids || []) out[id] = likedIds.has(String(id))
+  return out
+}
+
+export function liked({ offset }) {
+  const ids = storageGet("liked", []).slice().reverse()
+  const data = storageGet("likedTracks", {})
+  const start = Number(offset) || 0
+  return {
+    tracks: ids.slice(start, start + 60).map((id) => data[id]).filter(Boolean),
+    more: ids.length > start + 60,
+  }
+}
+
+export function played({ id }) {
+  const key = String(id || "")
+  if (!key) return
+  const history = storageGet("history", []).filter((entry) => entry !== key)
+  history.push(key)
+  const trimmed = history.slice(-40)
+  storageSet("history", trimmed)
+  const track = knownTracks.get(key)
+  if (track) {
+    const data = storageGet("historyTracks", {})
+    data[key] = track
+    for (const old of Object.keys(data)) if (trimmed.indexOf(old) < 0) delete data[old]
+    storageSet("historyTracks", data)
+  }
+}
+
+export function recent() {
+  const ids = storageGet("history", []).slice().reverse()
+  const data = storageGet("historyTracks", {})
+  return ids
+    .map((id) => data[id] || knownTracks.get(id))
+    .filter(Boolean)
+    .slice(0, 20)
 }
