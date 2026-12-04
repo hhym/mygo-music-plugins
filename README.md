@@ -42,7 +42,7 @@
 | 28 | [24bit无损音乐](plugins/24bit/) | [www.24bit.net](https://www.24bit.net/) | `24bit` | 1.0.3 | 能，首页榜单实时解析并补全歌曲/歌手封面；榜单页可直接播放解析出的单曲，搜索同时列 16bit 44.1kHz 与 24bit 192kHz，单曲页取 FLAC 直链；24bit 96kHz 接口不稳定，未作主链路 |
 | 29 | [MvBox点歌台](plugins/mvbox-plugin/) | [space.mvbox.cn](https://space.mvbox.cn/) | `mvbox-plugin` | 1.4.1 | 能，内置 1654 首已验证 CDN 直链；73 位歌手分原创 1148 / 伴奏 506，支持搜索、Cookie 与账号密码登录 |
 | 30 | [轻轻音乐网](plugins/bqqq-music/) | [www.bqqq.cc](https://www.bqqq.cc/) | `bqqq-music` | 1.0.1 | 能，`puduoduo.top` 公开接口搜索/榜单/歌词，`musicurl` 取网易云 MP3/FLAC 直链，Range 206；搜索最多 50 条，新歌速递已补齐封面 |
-| 31 | [456交谊舞曲网](plugins/456jy-music/) | [www.456jy.com](http://www.456jy.com/) | `456jy-music` | 1.0.1 | 能，GBK 编码的老 ASP 站，21 个舞种共两万来首；详情页 `urlht` 配 `newplay.js` 里的 `AuthUrl` 才拼出直链，1.0.1 改走手机版 `<audio src>` 直链（一次请求拿全地址，失败再回退桌面版两段式），并补上喜欢 / 播放历史；实测 1.92MB 试听段、Range 206；无封面、无独立歌手字段，下载要舞币未接 |
+| 31 | [456交谊舞曲网](plugins/456jy-music/) | [www.456jy.com](http://www.456jy.com/) | `456jy-music` | 1.0.2 | 能，GBK 编码的老 ASP 站，21 个舞种共两万来首；详情页 `urlht` 配 `newplay.js` 里的 `AuthUrl` 才拼出直链，1.0.1 改走手机版 `<audio src>` 直链（一次请求拿全地址，失败再回退桌面版两段式），并补上喜欢 / 播放历史；1.0.2 侧栏加 快四 / 慢四 / 中四 / 平四 / 广场舞 五个舞种入口；实测 1.92MB 试听段、Range 206；无封面、无独立歌手字段，下载要舞币未接 |
 
 ### DJ音乐（5 个）
 
