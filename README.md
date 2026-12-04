@@ -2,13 +2,13 @@
 
 给 [MyGo Music](https://github.com/egoist/mygo-music)（葫芦音乐 / 千千静听同源内核）写的第三方音源插件，按 mygo 的插件规则写：纯 ESM、`plugin.json` 声明、`playback: "stream"`、只用 `fetch` 取数据。
 
-一共 66 个，每个站点一个目录。60 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
+一共 67 个，每个站点一个目录。63 个都带 `locales/zh-CN.json`，其中 16 个另有 `en.json`（6 个真翻译、10 个占位），详见下文「locales 现状」。
 
-## 插件列表（65 个）
+## 插件列表（66 个）
 
-按类型分四组：音乐 30 个、DJ音乐 5 个、听书 28 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
+按类型分四组：音乐 31 个、DJ音乐 5 个、听书 28 个、评书 2 个。组内保持加入的先后（和 git 提交顺序一致）。版本号取自各插件 `plugin.json`；原有 44 个的「能不能播」来自 2026-11-23 的全量探测（详见 [docs/探测基线-2026-11-23.md](docs/探测基线-2026-11-23.md)），后加入的九个为 2026-11-24/25 单独实测。
 
-### 音乐（30 个）
+### 音乐（31 个）
 
 | # | 插件 | 站点 | 目录 | 版本 | 目前能不能播 |
 | --- | --- | --- | --- | --- | --- |
@@ -42,6 +42,7 @@
 | 28 | [24bit无损音乐](plugins/24bit/) | [www.24bit.net](https://www.24bit.net/) | `24bit` | 1.0.3 | 能，首页榜单实时解析并补全歌曲/歌手封面；榜单页可直接播放解析出的单曲，搜索同时列 16bit 44.1kHz 与 24bit 192kHz，单曲页取 FLAC 直链；24bit 96kHz 接口不稳定，未作主链路 |
 | 29 | [MvBox点歌台](plugins/mvbox-plugin/) | [space.mvbox.cn](https://space.mvbox.cn/) | `mvbox-plugin` | 1.4.1 | 能，内置 1654 首已验证 CDN 直链；73 位歌手分原创 1148 / 伴奏 506，支持搜索、Cookie 与账号密码登录 |
 | 30 | [轻轻音乐网](plugins/bqqq-music/) | [www.bqqq.cc](https://www.bqqq.cc/) | `bqqq-music` | 1.0.1 | 能，`puduoduo.top` 公开接口搜索/榜单/歌词，`musicurl` 取网易云 MP3/FLAC 直链，Range 206；搜索最多 50 条，新歌速递已补齐封面 |
+| 31 | [456交谊舞曲网](plugins/456jy-music/) | [www.456jy.com](http://www.456jy.com/) | `456jy-music` | 1.0.0 | 能，GBK 编码的老 ASP 站，21 个舞种共两万来首；详情页 `urlht` 配 `newplay.js` 里的 `AuthUrl` 才拼出直链，实测 1.9MB 试听段、Range 206；无封面、无独立歌手字段，下载要舞币未接 |
 
 ### DJ音乐（5 个）
 
@@ -199,6 +200,10 @@ Jusic 听歌房（未开源前端 + `Jusic-Serve-Houses` 后端），内容全�
 
 站点：https://www.bqqq.cc/。页面是静态壳，搜索、详情、播放地址、歌词和歌单都走 `puduoduo.top/api.php` 的公开接口，播放地址是网易云 CDN 的 MP3/FLAC 直链，实测 `Range` 206。插件把站点导航里的五个歌单做成「热歌 / 飙升 / 日语 / 欧美 / 摇滚」五个榜单，每榜按 60 首分页；首页取热歌榜、飙升榜与首页「新歌速递」各 12 首。搜索一次最多 50 条，接口不支持翻页；站点没有公开的歌手、专辑接口，所以不设歌手页和专辑页。少数版权或地区受限歌曲会拿不到 `musicurl`，插件如实报「暂时没有可用的音频」。1.0.1 起首页「新歌速递」解析后并发调用 `songdetail` 补齐封面，单首失败只留空该首。
 
+
+### 456交谊舞曲网（456jy-music）
+
+站点：http://www.456jy.com/（PC 版；`m.456jy.com` 是移动版，结构更简单但少分类）。老 ASP 站，整站 GBK 编码，**必须走 http**，https 会被 envoy 直接挡成 503。分类 `/List/<code>_<n>.html`（每页 50 条，中四 5884 条排到 118 页），最新 `/Hot/new_<n>.html`，下载热榜 `/Hot/Down_<n>.html`，本周热播 `/Hot/week_<n>.html`，搜索 `/so.asp?keyword=<GBK 字节>&page=<n>`。首页导航给了 21 个舞种 code（中四 Z4、快四 K4、慢四 M4、并四 B4、平四 pingsi、快三 K3、中三 Z3、慢三 M3、吉特巴 JTB、恰恰 QQ、桑巴 sangba、伦巴 LB、探戈 TG、摇并 YB、拉并 LP、三步踩 3BC、国标 gb、鬼步舞 GBW、广场舞 guangchangwu、DJ串烧 DSK、节日 JR），另有水兵舞 / 拉丁 / 牛仔 / 对唱等 8 个主题走关键词搜索。列表行解析靠 `/st/mp3_<aid>.html` 链接 + 标题 + 时长 + 大小，同一 aid 的试听和下载两个图标重复出现，按 aid 去重。音频要两步：详情页 `var urlht="中四舞曲/Z45898-中四、一颗痴心念过往[燕宝儿].mp3"`，域名和六位前缀在 `/inc/newplay.js` 的 `var AuthUrl = "t.456jy.com/Xj5pvj5E/"`，拼起来才是 `http://t.456jy.com/<六位段>/<urlht>`；六位段会换，每次播放现取；urlht 带中文、顿号、方括号，按 `/` 分段再 `encodeURIComponent`。实测 1.92MB 试听段、Range 206、`audio/mpeg`，不带 Referer 也能播。站点无封面、无独立歌手字段（歌手混在标题里，不硬拆），下载要舞币（`/Down/<aid>.html`）未接。
 
 ## DJ音乐
 
@@ -373,7 +378,7 @@ release/          打包好的 zip，<id>-<版本>.zip（ASCII，发 Releases �
 
 ### locales 现状
 
-61 个插件都有 `locales/zh-CN.json`（中文说法锁定，不受宿主语言影响）。其中 16 个带 `en.json`：
+63 个插件都有 `locales/zh-CN.json`（中文说法锁定，不受宿主语言影响）。其中 16 个带 `en.json`：
 
 - 6 个是真英文翻译：5nd音乐、布谷音乐、一起听歌吧、九天音乐、听听网、广场舞地盘；
 - 8 个是恒等映射（原文 → 原文）：36DJ舞曲、世纪音乐、汽车音乐网、DJ024电音、凤梨音乐、猫耳FM、听书网、优折美音乐——只做占位，挡住宿主自动机翻把术语翻乱，要真英文请逐条替换 `en.json` 的值。
